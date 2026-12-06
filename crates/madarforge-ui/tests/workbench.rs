@@ -104,13 +104,15 @@ fn placing_parts_assigns_unique_references() {
 }
 
 #[test]
-fn erc_on_a_bare_mcu_reports_missing_mcu_only_when_empty() {
+fn erc_reports_no_errors_on_the_canonical_blink_demo() {
     let mut workbench = Workbench::new();
     workbench.run_erc();
-    // The default schematic is the canonical blink demo, which is ERC-clean.
+    // The demo now carries its supply, so it is a complete circuit and must be
+    // entirely clean. Anything else is a regression in the layout or the rules.
+    let codes: Vec<&str> = workbench.diagnostics.iter().map(|d| d.code.as_str()).collect();
     assert!(
-        workbench.status.contains("0 findings"),
-        "canonical blink must stay ERC-clean, got {}",
+        codes.is_empty(),
+        "canonical blink must be ERC-clean (got {}: {codes:?})",
         workbench.status
     );
 

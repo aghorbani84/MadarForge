@@ -96,6 +96,12 @@ pub fn blink_schematic() -> Schematic {
     let gnd = s
         .add_component("gnd", "GND1", Point::new(80, 0), Orientation::Deg0)
         .expect("gnd");
+    // A blink circuit that omitted the supply would be electrically incomplete:
+    // the MCU's VCC and GND pins would sit unconnected and ERC (correctly) warns.
+    // Power it, so the demo is a *whole* circuit rather than a partial one.
+    let vcc = s
+        .add_component("vcc", "VCC1", Point::new(0, -40), Orientation::Deg0)
+        .expect("vcc");
 
     let pb5 = s.component(mcu).unwrap().pin_position("PB5").unwrap();
     let r1 = s.component(res).unwrap().pin_position("1").unwrap();
@@ -119,6 +125,13 @@ pub fn blink_schematic() -> Schematic {
     // LED cathode -> GND
     let _ = s.add_wire(cathode, Point::new(gnd_pin.x, cathode.y));
     let _ = s.add_wire(Point::new(gnd_pin.x, cathode.y), gnd_pin);
+
+    // VCC rail to the MCU supply pin, and MCU ground to the ground rail.
+    let vcc_out = s.component(vcc).unwrap().pin_position("OUT").unwrap();
+    let vcc_pin = s.component(mcu).unwrap().pin_position("VCC").unwrap();
+    s.route(vcc_out, vcc_pin).expect("vcc route");
+    let gnd_mcu = s.component(mcu).unwrap().pin_position("GND").unwrap();
+    s.route(gnd_mcu, gnd_pin).expect("mcu ground route");
     s
 }
 
@@ -148,6 +161,12 @@ mod tests {
             .map(|f| format!("{}: {}", f.code.as_str(), f.message))
             .collect();
         assert!(errors.is_empty(), "canonical blink schematic must be electrically clean: {errors:?}");
+        // With the supply wired the demo is complete: no findings of any kind.
+        let all: Vec<_> = findings.iter().map(|f| f.code.as_str()).collect();
+        assert!(
+            findings.is_empty(),
+            "a complete blink circuit (MCU + supply + load) must be ERC-clean: {all:?}"
+        );
         let nl = export_netlist(&s);
         assert!(nl.pins_connected(("U1", "PB5"), ("R1", "1")));
         assert!(nl.pins_connected(("R1", "2"), ("D1", "A")));
