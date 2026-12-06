@@ -57,32 +57,23 @@ jobs:
         if: always()
         run: bash scripts/ci-report.sh TEST-GATE test.log --fail-on-error
       - name: Coverage (workspace)
-        # `--summary-only` prints to *stderr*; redirect both streams so the
-        # summary reaches the artifact and the gate below.
+        # Machine-readable summary: the human table's last column may be a
+        # branch "-" placeholder, so column counting is not reliable.
         run: |
-          set +e
-          cargo llvm-cov --workspace --summary-only \
-            --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' > coverage.txt 2>&1
-          status=$?
-          echo "llvm-cov exit status: $status"
-          cat coverage.txt
-          exit $status
+          cargo llvm-cov --workspace --summary-only --json \
+            --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' \
+            > coverage.json 2> coverage.err
+          tail -5 coverage.err || true
       - name: Enforce 70% line coverage
-        run: |
-          total=$(grep -E '^TOTAL' coverage.txt | tail -1)
-          if [ -z "$total" ]; then
-            echo "::error title=COVERAGE::no TOTAL line in coverage report"
-            exit 1
-          fi
-          pct=$(echo "$total" | awk '{print $(NF-1)}')
-          echo "::warning title=COVERAGE::workspace line coverage ${pct}%"
-          echo "line coverage: $pct%"
-          awk -v p="$pct" 'BEGIN { if (p+0 < 70) { print "coverage below 70% gate"; exit 1 } }'
+        run: python3 scripts/coverage_gate.py coverage.json 70
       - name: Upload coverage summary
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage
-          path: coverage.txt
+          path: |
+            coverage.json
+            coverage.err
 
   e2e:
     name: end-to-end (wizard → build → ERC → simulate)
