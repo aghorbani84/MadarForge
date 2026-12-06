@@ -281,8 +281,7 @@ mod tests {
 
     #[test]
     fn missing_eof_is_an_error() {
-        let text = format!("{SAMPLE}");
-        assert_eq!(IntelHex::parse(&text), Err(HexError::MissingEof));
+        assert_eq!(IntelHex::parse(SAMPLE), Err(HexError::MissingEof));
     }
 
     #[test]
