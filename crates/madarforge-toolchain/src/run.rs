@@ -6,7 +6,9 @@
 //! 1. **No shell** — the child is spawned directly from an argument vector.
 //! 2. **Bounded output** — stdout/stderr are captured up to a limit; the excess
 //!    is drained and discarded so the child can never block on a full pipe.
-//! 3. **Bounded time** — the child is killed after `timeout`.
+//! 3. **Bounded time** — the child *and its descendants* are killed after
+//!    `timeout`: the child gets its own process group, so a compiler driver
+//!    that spawned helpers cannot outlive the deadline.
 //! 4. **Bounded environment** — the child receives a minimal, explicit
 //!    environment (`PATH`, `LC_ALL=C`) so locale and secrets cannot leak in.
 
@@ -113,6 +115,21 @@ fn drain<R: Read + Send + 'static>(
     });
 }
 
+/// Terminate a child together with everything it spawned.
+fn kill_process_tree(child: &mut std::process::Child) {
+    #[cfg(unix)]
+    {
+        // SAFETY: `kill` is called with a negative pid, which targets the
+        // process group created for this child (`process_group(0)`), and does
+        // not touch memory. Failure is ignored: the child may already be gone.
+        unsafe {
+            libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Run a program with an argument vector, stdin data, and bounded resources.
 pub fn run_command(
     program: &Path,
@@ -128,6 +145,12 @@ pub fn run_command(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     sanitize_env(&mut command);
+    // Give the child its own process group so the whole tree can be signalled.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
 
     let started = Instant::now();
     let mut child = command.spawn().map_err(|source| RunError::Spawn {
@@ -158,26 +181,26 @@ pub fn run_command(
             Ok(Some(status)) => break Some(status),
             Ok(None) => {
                 if started.elapsed() >= limits.timeout {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    kill_process_tree(&mut child);
                     timed_out = true;
                     break None;
                 }
                 thread::sleep(Duration::from_millis(10));
             }
             Err(_) => {
-                let _ = child.kill();
+                kill_process_tree(&mut child);
                 break None;
             }
         }
     };
 
-    // Join readers (they finish when the pipes close).
+    // Join readers (they finish when the pipes close). The wait is bounded in
+    // case a stray descendant inherited a pipe and ignored the group kill.
     let (out_bytes, out_trunc) = rx_out
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(2))
         .unwrap_or_else(|_| (Vec::new(), true));
     let (err_bytes, err_trunc) = rx_err
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(2))
         .unwrap_or_else(|_| (Vec::new(), true));
 
     Ok(CommandOutcome {
@@ -237,10 +260,21 @@ mod tests {
             max_output_bytes: 1024,
         };
         let start = Instant::now();
-        let out = run_command(Path::new("sh"), &["-c".into(), "sleep 5".into()], None, limits)
-            .unwrap();
+        // The grandchild (`sleep`) must die with its parent; otherwise it keeps
+        // the pipe open and the call stalls for the full sleep duration.
+        let out = run_command(
+            Path::new("sh"),
+            &["-c".into(), "sleep 5 & wait".into()],
+            None,
+            limits,
+        )
+        .unwrap();
         assert!(out.timed_out);
-        assert!(start.elapsed() < Duration::from_secs(4));
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "timeout must return promptly, took {:?}",
+            start.elapsed()
+        );
         assert!(!out.success());
     }
 

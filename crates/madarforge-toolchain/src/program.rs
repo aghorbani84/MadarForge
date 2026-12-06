@@ -380,6 +380,7 @@ mod tests {
         req.port = Some("/dev/ttyUSB0".into());
         req.baud = Some(115200);
         req.fuses = Some("E2:99:FF".into());
+        req.fuse_consent = true;
         let args = AvrdudeProgrammer::arguments(&req);
         assert_eq!(&args[..2], &["-c".to_string(), "usbasp".to_string()]);
         assert!(args.contains(&"-p".to_string()));
