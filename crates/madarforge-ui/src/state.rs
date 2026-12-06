@@ -192,7 +192,10 @@ impl Default for Workbench {
             active: 0,
             zoom: 1.0,
             pan: egui::Vec2::ZERO,
-            schematic: Schematic::new(),
+            // Start from the canonical blink demo rather than an empty canvas:
+            // an empty workbench teaches nothing, and `Schematic::new()` would
+            // (correctly) report a missing MCU the moment ERC runs.
+            schematic: load_or_default_schematic(Path::new(".")),
             last_build: None,
             diagnostics: Vec::new(),
             filter: DiagnosticFilter::All,
