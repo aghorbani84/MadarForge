@@ -453,37 +453,35 @@ int main(void)
 "#;
 
 const BLINK_ASM: &str = r#"; MadarForge — LED Blink for @MCU@ (AVR assembly)
-; Toggles PB5 roughly once per second using a 24-bit delay loop.
-; The MCU is selected through the build system (-mmcu=), so no
-; device-specific include is required here.
+; Toggles PB5 roughly once per second using a nested delay loop.
+; The device comes from the build system (-mmcu=), so <avr/io.h> resolves
+; the right register addresses. sbi/cbi only accept I/O addresses 0-31,
+; hence the _SFR_IO_ADDR() macro around the data-space names.
 
-#define __SFR_OFFSET 0x20
+#define __SFR_OFFSET 0x00
 #include <avr/io.h>
 
 .global main
 main:
-    sbi     DDRB, 5             ; PB5 as output
+    sbi     _SFR_IO_ADDR(DDRB), 5       ; PB5 as output
 loop:
-    sbi     PORTB, 5            ; LED on
-    ldi     r18, 0x40
-delay_on:
-    rcall   delay_ms
-    cbi     PORTB, 5            ; LED off
-    ldi     r18, 0x40
-delay_off:
-    rcall   delay_ms
+    sbi     _SFR_IO_ADDR(PORTB), 5      ; LED on
+    rcall   delay
+    cbi     _SFR_IO_ADDR(PORTB), 5      ; LED off
+    rcall   delay
     rjmp    loop
 
-; delay_ms: ~10 ms per call at 8-16 MHz (approximate, documented as such)
-delay_ms:
-    ldi     r24, 0xFF
-d1: ldi     r25, 0xFF
-d2: dec     r25
-    brne    d2
+; delay: three nested 8-bit counters (0xFF * 0xFF * 0x40 iterations)
+delay:
+    ldi     r18, 0x40
+d1: ldi     r24, 0xFF
+d2: ldi     r25, 0xFF
+d3: dec     r25
+    brne    d3
     dec     r24
-    brne    d1
+    brne    d2
     dec     r18
-    brne    delay_ms
+    brne    d1
     ret
 "#;
 
