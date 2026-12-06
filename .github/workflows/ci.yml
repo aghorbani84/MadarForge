@@ -120,12 +120,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Install GUI build dependencies
+      - name: Install GUI build and run dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libxkbcommon-dev libwayland-dev \
-            libx11-dev libxi-dev libxcursor-dev libxrandr-dev libgl1-mesa-dev \
-            libdbus-1-dev pkg-config
+          # The *runtime* libraries matter as much as the -dev packages: winit
+          # dlopen()s libxkbcommon-x11.so at startup, so a build without it
+          # compiles fine and then panics on launch.
+          sudo apt-get install -y -qq libxkbcommon-dev libxkbcommon-x11-0 \
+            libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev \
+            libgl1-mesa-dev libgl1-mesa-dri libegl1 libdbus-1-dev pkg-config \
+            xvfb
       - name: Build the workbench
         run: cargo build -p madarforge-ui --all-targets
       - name: Headless layout tests (no display server)
