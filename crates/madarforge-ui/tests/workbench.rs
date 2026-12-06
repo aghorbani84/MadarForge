@@ -13,7 +13,6 @@ use std::path::Path;
 
 use madarforge_core::app::ProjectService;
 use madarforge_core::templates::TEMPLATES;
-use madarforge_ui::canvas::CanvasState;
 use madarforge_ui::state::{DocKind, Task, Workbench};
 use madarforge_ui::WorkbenchApp;
 
@@ -165,8 +164,8 @@ fn headless_frame_lays_out_every_tab() {
     let ctx = egui::Context::default();
     let mut app = WorkbenchApp::new(None);
     // Every tab must lay out without a window; a panic here is a real UI bug.
-    for (index, doc) in app.state().docs.iter().enumerate() {
-        let _ = doc;
+    let tab_count = app.state().docs.len();
+    for index in 0..tab_count {
         app.state_mut().active = index;
         app.headless_frame(&ctx);
     }
@@ -186,8 +185,6 @@ fn headless_frame_with_a_real_project_and_canvas() {
     let mut app = WorkbenchApp::new(Some(root));
     assert!(app.state().project.is_some(), "project must load at startup");
 
-    let mut canvas = CanvasState::default();
-    canvas.selected = app.state().schematic.components().next().map(|c| c.id);
     app.state_mut().zoom = 2.5;
 
     for _ in 0..3 {
