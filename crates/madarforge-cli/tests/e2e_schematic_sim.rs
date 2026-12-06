@@ -10,6 +10,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn bin() -> PathBuf {
+    // `CARGO_BIN_EXE_<name>` is set by cargo for integration tests when the
+    // package defines binaries, and resolves to the real artifact path.
+    if let Some(path) = option_env!("CARGO_BIN_EXE_madarforge") {
+        let p = PathBuf::from(path);
+        if p.is_file() {
+            return p;
+        }
+    }
     let mut path = std::env::current_exe().unwrap();
     path.pop();
     if path.ends_with("deps") {
