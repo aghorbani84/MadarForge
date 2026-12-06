@@ -16,7 +16,6 @@ madarforge-schematic.workspace = true
 madarforge-avr-sim.workspace = true
 eframe.workspace = true
 egui.workspace = true
-rfd.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

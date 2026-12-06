@@ -73,7 +73,7 @@ impl WorkbenchApp {
     fn top_toolbar(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("toolbar")
             .exact_height(42.0)
-            .frame(egui::Frame::new().fill(theme::BG_RAISED).inner_margin(egui::Margin::symmetric(8, 6)))
+            .frame(egui::Frame::none().fill(theme::BG_RAISED).inner_margin(egui::Margin::symmetric(8.0, 6.0)))
             .show(ctx, |ui| {
                 ui.horizontal_centered(|ui| {
                     ui.label(
@@ -168,7 +168,7 @@ impl WorkbenchApp {
     fn bottom_status(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::bottom("status")
             .exact_height(24.0)
-            .frame(egui::Frame::new().fill(theme::BG_RAISED).inner_margin(egui::Margin::symmetric(10, 3)))
+            .frame(egui::Frame::none().fill(theme::BG_RAISED).inner_margin(egui::Margin::symmetric(10.0, 3.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&self.state.status).color(theme::TEXT).size(11.5));
@@ -209,17 +209,31 @@ impl WorkbenchApp {
     fn left_explorer(&mut self, ctx: &egui::Context) {
         egui::SidePanel::left("explorer")
             .default_width(220.0)
-            .frame(egui::Frame::new().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8)))
+            .frame(egui::Frame::none().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8.0)))
             .show(ctx, |ui| {
                 ui.label(RichText::new("PROJECT").color(theme::TEXT_DIM).size(10.5).strong());
                 ui.add_space(4.0);
                 match self.state.project.as_ref() {
                     None => {
                         ui.label(RichText::new("No project open").color(theme::TEXT_DIM));
-                        if ui.button("Open project…").clicked() {
-                            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
-                                self.state.queue(Task::OpenProject(dir));
-                            }
+                        ui.add_space(4.0);
+                        // A typed path, not a native file dialog: no extra GUI
+                        // dependency, and it works over SSH and in headless
+                        // verification. A portal-based picker can return later
+                        // without touching the rest of the shell.
+                        ui.label(RichText::new("Project directory").size(11.0).color(theme::TEXT_DIM));
+                        let response = ui.add(
+                            egui::TextEdit::singleline(&mut self.state.open_path)
+                                .hint_text("/path/to/project")
+                                .desired_width(f32::INFINITY),
+                        );
+                        let submit = response.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if (ui.button("Open").clicked() || submit)
+                            && !self.state.open_path.trim().is_empty()
+                        {
+                            let path = std::path::PathBuf::from(self.state.open_path.trim());
+                            self.state.queue(Task::OpenProject(path));
                         }
                     }
                     Some(project) => {
@@ -309,7 +323,7 @@ impl WorkbenchApp {
         }
         egui::SidePanel::right("inspector")
             .default_width(260.0)
-            .frame(egui::Frame::new().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8)))
+            .frame(egui::Frame::none().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8.0)))
             .show(ctx, |ui| {
                 ui.label(RichText::new("INSPECTOR").color(theme::TEXT_DIM).size(10.5).strong());
                 ui.add_space(4.0);
@@ -376,7 +390,7 @@ impl WorkbenchApp {
         egui::TopBottomPanel::bottom("diagnostics")
             .resizable(true)
             .default_height(170.0)
-            .frame(egui::Frame::new().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8)))
+            .frame(egui::Frame::none().fill(theme::BG_PANEL).inner_margin(egui::Margin::same(8.0)))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("DIAGNOSTICS").color(theme::TEXT_DIM).size(10.5).strong());
@@ -446,7 +460,7 @@ impl WorkbenchApp {
 
     fn central_tabs(&mut self, ctx: &egui::Context) {
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG_DEEP))
+            .frame(egui::Frame::none().fill(theme::BG_DEEP))
             .show(ctx, |ui| {
                 let mut tabs: Vec<(usize, String, bool)> = self
                     .state
@@ -609,7 +623,7 @@ fn memory_bar(ui: &mut egui::Ui, label: &str, used: u32, total: u32, colour: Col
     ui.painter().rect_filled(rect, 2.0, theme::BG_DEEP);
     let filled = egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * fraction, rect.height()));
     ui.painter().rect_filled(filled, 2.0, colour);
-    ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, theme::LINE), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, theme::LINE));
     fraction
 }
 

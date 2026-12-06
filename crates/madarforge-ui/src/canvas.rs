@@ -213,7 +213,7 @@ fn draw_component(
         Stroke::new(1.2, accent)
     };
     painter.rect_filled(body, 3.0, theme::BG_RAISED);
-    painter.rect_stroke(body, 3.0, stroke, egui::StrokeKind::Middle);
+    painter.rect_stroke(body, 3.0, stroke);
 
     // Pins, so connectivity is visible rather than implied.
     for (name, position) in component.pins() {

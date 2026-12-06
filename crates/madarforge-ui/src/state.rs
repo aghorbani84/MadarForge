@@ -180,6 +180,8 @@ pub struct Workbench {
     pub show_palette: bool,
     /// Command palette query buffer.
     pub palette_query: String,
+    /// Text buffer for the "open project" path field.
+    pub open_path: String,
 }
 
 impl Default for Workbench {
@@ -200,6 +202,7 @@ impl Default for Workbench {
             show_inspector: true,
             show_palette: false,
             palette_query: String::new(),
+            open_path: String::new(),
         }
     }
 }
