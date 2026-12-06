@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: cargo fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt
+      - run: cargo fmt --all --check
+
+  clippy-test:
+    name: clippy + test + coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Install AVR toolchain and simulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-avr avr-libc avrdude simavr
+          avr-gcc --version | head -1
+          avrdude -? 2>&1 | head -1 || true
+          simavr --help 2>&1 | head -1 || true
+      - name: Install coverage tooling
+        run: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Unit and integration tests
+        run: cargo test --workspace --all-targets -- --nocapture
+      - name: Coverage (workspace)
+        run: |
+          cargo llvm-cov --workspace --summary-only --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' | tee coverage.txt
+      - name: Enforce 70% line coverage for core crates
+        run: |
+          python3 - <<'PY'
+          import re
+          lines = [l for l in open('coverage.txt') if l.startswith('TOTAL')]
+          if not lines:
+              raise SystemExit('no TOTAL line in coverage output')
+          pct = float(lines[-1].split()[-2])
+          print(f'line coverage: {pct:.2f}%')
+          if pct < 70.0:
+              raise SystemExit(f'coverage {pct:.2f}% is below the 70% gate')
+          PY
+      - name: Upload coverage summary
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage.txt
+
+  e2e:
+    name: end-to-end (wizard → build → ERC → simulate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Install AVR toolchain and simulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-avr avr-libc avrdude simavr
+      - name: Build the CLI
+        run: cargo build -p madarforge-cli
+      - name: Blink → ATmega328P → build → schematic → ERC → simavr
+        run: ./scripts/e2e-acceptance.sh
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-artifacts
+          path: artifacts/
+
+  arch-pkgbuild:
+    name: PKGBUILD validation (Arch container)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PKGBUILD syntax in archlinux
+        run: |
+          docker run --rm -v "$PWD:/src" archlinux:base-devel bash -c \
+            "pacman -Syu --noconfirm --needed git base-devel >/dev/null && bash /src/packaging/arch/validate.sh"

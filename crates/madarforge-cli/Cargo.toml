@@ -1,0 +1,24 @@
+[package]
+name = "madarforge-cli"
+description = "MadarForge command-line interface: project wizard, build, program, ERC, simulate"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "madarforge"
+path = "src/main.rs"
+
+[dependencies]
+madarforge-core.workspace = true
+madarforge-toolchain.workspace = true
+madarforge-avr.workspace = true
+madarforge-schematic.workspace = true
+madarforge-avr-sim.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
