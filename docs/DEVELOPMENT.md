@@ -90,5 +90,6 @@ fix(erc): a pin is wired only when its net holds more than the pin itself
 ```
 
 The workspace is a single Rust workspace; there is no submodule and no vendored
-dependency tree. Generated artifacts (`target/`, `build/`) are ignored, and
-`Cargo.lock` is committed because this is a binary workspace.
+dependency tree. Generated artifacts (`target/`, `build/`) are ignored, and `Cargo.lock` is
+committed because this is a binary workspace: reproducible builds and the
+PKGBUILD's `--locked` requirement both depend on it.
