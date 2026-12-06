@@ -57,12 +57,23 @@ jobs:
         if: always()
         run: bash scripts/ci-report.sh TEST-GATE test.log --fail-on-error
       - name: Coverage (workspace)
+        # `--summary-only` prints to *stderr*; redirect both streams so the
+        # summary reaches the artifact and the gate below.
         run: |
-          cargo llvm-cov --workspace --summary-only --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' | tee coverage.txt
+          set +e
+          cargo llvm-cov --workspace --summary-only \
+            --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' > coverage.txt 2>&1
+          status=$?
+          echo "llvm-cov exit status: $status"
+          cat coverage.txt
+          exit $status
       - name: Enforce 70% line coverage
         run: |
-          cat coverage.txt
-          total=$(grep '^TOTAL' coverage.txt | tail -1)
+          total=$(grep -E '^TOTAL' coverage.txt | tail -1)
+          if [ -z "$total" ]; then
+            echo "::error title=COVERAGE::no TOTAL line in coverage report"
+            exit 1
+          fi
           pct=$(echo "$total" | awk '{print $(NF-1)}')
           echo "::warning title=COVERAGE::workspace line coverage ${pct}%"
           echo "line coverage: $pct%"
