@@ -19,3 +19,5 @@ egui.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# Only the screenshot example needs an encoder; it is not a runtime dependency.
+image = { version = "0.25", default-features = false, features = ["png"] }
