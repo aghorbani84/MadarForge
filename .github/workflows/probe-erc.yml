@@ -1,0 +1,20 @@
+name: probe-erc
+on:
+  push:
+    branches: [ 'arena/22c0a30d-madarforge' ]
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Run diagnostic probe (stderr captured to annotations)
+        continue-on-error: true
+        run: cargo test -p madarforge-schematic --test erc_debug -- --nocapture > probe.log 2>&1
+      - name: Report
+        if: always()
+        run: |
+          grep -vE '^(   Compiling|    Finished|     Running|warning: unused)' probe.log | head -60 | while IFS= read -r line; do
+            echo "::error title=ERC::$line"
+          done
