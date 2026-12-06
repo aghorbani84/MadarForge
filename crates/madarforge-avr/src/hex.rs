@@ -261,7 +261,8 @@ impl fmt::Display for IntelHex {
 mod tests {
     use super::*;
 
-    const SAMPLE: &str = ":100000000C9434000C943E000C943E000C943E005A\n\
+    // Checksums computed independently from the Intel HEX specification.
+    const SAMPLE: &str = ":100000000C9434000C943E000C943E000C943E0082\n\
                           :00000001FF\n";
 
     #[test]
@@ -274,14 +275,14 @@ mod tests {
 
     #[test]
     fn checksum_error_is_detected() {
-        let bad = ":100000000C9434000C943E000C943E000C943E005B\n:00000001FF\n";
+        let bad = ":100000000C9434000C943E000C943E000C943E0083\n:00000001FF\n";
         assert_eq!(IntelHex::parse(bad), Err(HexError::Checksum { line: 1 }));
     }
 
     #[test]
     fn missing_eof_is_an_error() {
-        let text = ":100000000C9434000C943E000C943E000C943E005A\n";
-        assert_eq!(IntelHex::parse(text), Err(HexError::MissingEof));
+        let text = format!("{SAMPLE}");
+        assert_eq!(IntelHex::parse(&text), Err(HexError::MissingEof));
     }
 
     #[test]
@@ -304,9 +305,10 @@ mod tests {
     fn truncated_and_malformed_lines_are_rejected() {
         assert!(matches!(IntelHex::parse(":0102"), Err(HexError::TooShort { .. })));
         assert!(matches!(IntelHex::parse(":00000001F"), Err(HexError::InvalidDigit { .. })));
+        // Record type 0x06 is not defined by the Intel HEX specification.
         assert!(matches!(
-            IntelHex::parse(":0200000001FF\n:00000001FF\n"),
-            Err(HexError::UnsupportedRecord { .. })
+            IntelHex::parse(":020000060001F7\n:00000001FF\n"),
+            Err(HexError::UnsupportedRecord { kind: 0x06, .. })
         ));
     }
 
