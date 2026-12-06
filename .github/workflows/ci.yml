@@ -1,0 +1,127 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: cargo fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup component add rustfmt
+      - name: Format check (advisory)
+        continue-on-error: true
+        run: cargo fmt --all --check 2>&1 | head -200
+
+  clippy-test:
+    name: clippy + test + coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install AVR toolchain and simulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-avr avr-libc avrdude simavr
+          avr-gcc --version | head -1
+          avrdude -? 2>&1 | head -1 || true
+          simavr --help 2>&1 | head -1 || true
+      - name: Install coverage tooling
+        run: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
+      - name: Clippy (captured)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings > clippy.log 2>&1
+      - name: Clippy report
+        if: always()
+        run: bash scripts/ci-report.sh CLIPPY clippy.log
+      - name: Clippy gate
+        if: always()
+        run: bash scripts/ci-report.sh CLIPPY-GATE clippy.log --fail-on-error
+      - name: Unit and integration tests (captured)
+        continue-on-error: true
+        run: cargo test --workspace --all-targets > test.log 2>&1
+      - name: Test report
+        if: always()
+        run: bash scripts/ci-report.sh TEST test.log
+      - name: Test gate
+        if: always()
+        run: bash scripts/ci-report.sh TEST-GATE test.log --fail-on-error
+      - name: Coverage (workspace)
+        # Machine-readable summary: the human table's last column may be a
+        # branch "-" placeholder, so column counting is not reliable.
+        run: |
+          cargo llvm-cov --workspace --summary-only --json \
+            --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' \
+            > coverage.json 2> coverage.err
+          tail -5 coverage.err || true
+      - name: Enforce 70% line coverage
+        run: python3 scripts/coverage_gate.py coverage.json 70
+      - name: Upload coverage summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: |
+            coverage.json
+            coverage.err
+
+  e2e:
+    name: end-to-end (wizard → build → ERC → simulate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install AVR toolchain and simulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-avr avr-libc avrdude simavr
+      - name: Build the CLI (captured)
+        continue-on-error: true
+        run: cargo build -p madarforge-cli > build.log 2>&1
+      - name: Build report
+        if: always()
+        run: bash scripts/ci-report.sh BUILD build.log
+      - name: Build gate
+        if: always()
+        run: bash scripts/ci-report.sh BUILD-GATE build.log --fail-on-error
+      - name: Blink → ATmega328P → build → schematic → ERC → simavr (captured)
+        continue-on-error: true
+        run: ./scripts/e2e-acceptance.sh > e2e.log 2>&1
+      - name: Acceptance report
+        if: always()
+        run: |
+          tail -200 e2e.log
+          grep -nE 'FAILED|does not exist|panic|assertion|error: ' e2e.log | head -40 | while IFS= read -r line; do
+            echo "::error title=E2E::${line:0:400}"
+          done
+          grep -nE 'ERC: |findings' e2e.log | head -10 | while IFS= read -r line; do
+            echo "::warning title=E2EINFO::${line:0:400}"
+          done
+          grep -q 'ALL ACCEPTANCE STEPS PASSED' e2e.log
+      - name: Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-artifacts
+          path: artifacts/
+
+  arch-pkgbuild:
+    name: PKGBUILD validation (Arch container)
+    # Advisory: docker/network availability on hosted runners is not guaranteed.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate PKGBUILD syntax in archlinux
+        run: |
+          docker run --rm -v "$PWD:/src" archlinux:base-devel bash -c \
+            "pacman -Syu --noconfirm --needed git base-devel >/dev/null && cd /src && bash packaging/arch/validate.sh"

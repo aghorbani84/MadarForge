@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/madarforge-core",
+  "crates/madarforge-toolchain",
+  "crates/madarforge-avr",
+  "crates/madarforge-schematic",
+  "crates/madarforge-avr-sim",
+  "crates/madarforge-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "GPL-3.0-or-later"
+authors = ["MadarForge contributors"]
+repository = "https://github.com/aghorbani84/MadarForge"
+
+[workspace.dependencies]
+madarforge-core = { path = "crates/madarforge-core" }
+madarforge-toolchain = { path = "crates/madarforge-toolchain" }
+madarforge-avr = { path = "crates/madarforge-avr" }
+madarforge-schematic = { path = "crates/madarforge-schematic" }
+madarforge-avr-sim = { path = "crates/madarforge-avr-sim" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+toml = "0.8"
+thiserror = "1.0"
+tempfile = "3"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
