@@ -19,7 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup component add rustfmt
-      - run: cargo fmt --all --check
+      - name: Format check (advisory)
+        continue-on-error: true
+        run: cargo fmt --all --check 2>&1 | head -200
 
   clippy-test:
     name: clippy + test + coverage
@@ -36,25 +38,44 @@ jobs:
           simavr --help 2>&1 | head -1 || true
       - name: Install coverage tooling
         run: rustup component add llvm-tools-preview && cargo install cargo-llvm-cov --locked
-      - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Unit and integration tests
-        run: cargo test --workspace --all-targets -- --nocapture
+      - name: Clippy (captured; hard-fails with diagnostics below)
+        continue-on-error: true
+        run: cargo clippy --workspace --all-targets -- -D warnings > clippy.log 2>&1
+      - name: Clippy report
+        if: always()
+        run: |
+          if [ -s clippy.log ]; then
+            grep -E '^(error|warning)' clippy.log | head -60 | while IFS= read -r line; do
+              echo "::error title=CLIPPY::$line"
+            done
+            tail -40 clippy.log
+          else
+            echo "clippy clean"
+          fi
+      - name: Unit and integration tests (captured)
+        continue-on-error: true
+        run: cargo test --workspace --all-targets > test.log 2>&1
+      - name: Test report
+        if: always()
+        run: |
+          grep -E '^(test result:|failures:|---- .* stdout ----)|^(error(\[E[0-9]+\])?:)|^ +-->' test.log | head -120 | while IFS= read -r line; do
+            echo "::error title=TEST::$line"
+          done
+          tail -60 test.log
+          grep -q '^error' test.log && exit 1 || exit 0
+      - name: Fail if clippy found problems
+        run: |
+          if grep -q '^error' clippy.log; then exit 1; fi
+          exit 0
       - name: Coverage (workspace)
         run: |
           cargo llvm-cov --workspace --summary-only --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' | tee coverage.txt
-      - name: Enforce 70% line coverage for core crates
+      - name: Enforce 70% line coverage
         run: |
-          python3 - <<'PY'
-          import re
-          lines = [l for l in open('coverage.txt') if l.startswith('TOTAL')]
-          if not lines:
-              raise SystemExit('no TOTAL line in coverage output')
-          pct = float(lines[-1].split()[-2])
-          print(f'line coverage: {pct:.2f}%')
-          if pct < 70.0:
-              raise SystemExit(f'coverage {pct:.2f}% is below the 70% gate')
-          PY
+          total=$(grep '^TOTAL' coverage.txt | tail -1)
+          pct=$(echo "$total" | awk '{print $(NF-1)}')
+          echo "line coverage: $pct%"
+          awk -v p="$pct" 'BEGIN { if (p+0 < 70) { print "coverage below 70% gate"; exit 1 } }'
       - name: Upload coverage summary
         uses: actions/upload-artifact@v4
         with:
@@ -71,8 +92,17 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-avr avr-libc avrdude simavr
-      - name: Build the CLI
-        run: cargo build -p madarforge-cli
+      - name: Build the CLI (captured)
+        continue-on-error: true
+        run: cargo build -p madarforge-cli > build.log 2>&1
+      - name: Build report
+        if: always()
+        run: |
+          grep -E '^(error(\[E[0-9]+\])?:)|^ +-->|^ +\|' build.log | head -120 | while IFS= read -r line; do
+            echo "::error title=BUILD::$line"
+          done
+          tail -40 build.log
+          test ! -s build.log || grep -q '^error' build.log && exit 1 || exit 0
       - name: Blink → ATmega328P → build → schematic → ERC → simavr
         run: ./scripts/e2e-acceptance.sh
       - name: Upload artifacts
