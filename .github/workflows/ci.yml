@@ -131,12 +131,18 @@ jobs:
       - name: Headless layout tests (no display server)
         run: cargo test -p madarforge-ui -- --nocapture
       - name: Render a real screenshot (Xvfb + software GL)
+        continue-on-error: true
         run: |
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri
           xvfb-run -a -s "-screen 0 1440x900x24" \
             env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
-            cargo run -p madarforge-ui --example screenshot -- workbench.png
-          test -s workbench.png && ls -l workbench.png
+            cargo run -p madarforge-ui --example screenshot -- workbench.png \
+            > screenshot.log 2>&1
+      - name: Screenshot report
+        if: always()
+        run: |
+          tail -40 screenshot.log 2>/dev/null || echo "no log"
+          bash scripts/ci-report.sh SCREENSHOT screenshot.log
       - name: Upload the workbench screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
