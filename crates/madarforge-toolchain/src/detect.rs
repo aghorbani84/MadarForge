@@ -349,7 +349,7 @@ mod tests {
         assert!(report.problems().len() >= Tool::all().len());
         let gcc = report.get(Tool::AvrGcc).unwrap();
         assert_eq!(gcc.status, ToolchainStatus::Missing);
-        assert!(gcc.diagnostic.as_ref().unwrap().hint.unwrap().contains("avr-gcc"));
+        assert!(gcc.diagnostic.as_ref().unwrap().hint.as_deref().unwrap().contains("avr-gcc"));
     }
 
     #[test]

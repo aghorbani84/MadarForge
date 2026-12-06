@@ -224,7 +224,7 @@ fn yes_no(v: bool) -> &'static str {
 }
 
 fn open_project(path: &str) -> Result<Project, CliError> {
-    ProjectService.open(Path::new(path)).map_err(|e| e.to_string())
+    ProjectService.open(Path::new(path)).map_err(|e| CliError::Failure(e.to_string()))
 }
 
 fn cmd_build(args: &[String]) -> Result<(), CliError> {

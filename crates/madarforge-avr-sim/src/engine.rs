@@ -17,7 +17,7 @@
 //! cancellation via `kill()`.
 
 use std::io::{BufRead, BufReader, Read};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
@@ -193,8 +193,8 @@ impl SimavrEngine {
 
         // The cancel flag is polled by the reader threads; the main thread
         // kills the child, which closes the pipes and ends the readers.
-        Self::spawn_reader(stdout, tx.clone(), started.clone(), cancel.clone(), true);
-        Self::spawn_reader(stderr, tx, started.clone(), cancel.clone(), false);
+        Self::spawn_reader(stdout, tx.clone(), started, cancel.clone(), true);
+        Self::spawn_reader(stderr, tx, started, cancel.clone(), false);
 
         Ok(Self {
             child,
@@ -216,7 +216,6 @@ impl SimavrEngine {
     ) {
         thread::spawn(move || {
             let reader = BufReader::new(stream);
-            let mut vcd = TextVcdParser::new();
             let mut uart = UartDecoder::new();
             let mut seq = 0u64;
             let send = |kind: SimEventKind, seq: &mut u64| {
@@ -380,6 +379,7 @@ pub fn run_for(launch: &SimLaunch, run_for: Duration) -> Result<Vec<SimEvent>, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     #[test]
     fn trace_pin_validation_is_strict() {

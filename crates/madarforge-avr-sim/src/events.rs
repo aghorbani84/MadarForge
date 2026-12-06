@@ -24,8 +24,13 @@ pub enum SimEventKind {
     Started,
     /// A pin changed level.
     Pin(PinChange),
-    /// A UART byte/line was received from the firmware.
-    UartLine { time_ms: u64, text: String },
+    /// A UART line was received from the firmware.
+    UartLine {
+        /// Milliseconds since simulation start.
+        time_ms: u64,
+        /// Line content.
+        text: String,
+    },
     /// A diagnostic line from the engine (banner, warning, error).
     EngineLog { level: EngineLogLevel, text: String },
     /// The engine exited.

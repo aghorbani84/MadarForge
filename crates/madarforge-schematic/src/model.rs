@@ -689,7 +689,7 @@ mod tests {
         let inst = s.component(mcu).unwrap();
         assert!(inst.is_mcu());
         assert_eq!(inst.mcu_device(), Some("atmega328p"));
-        assert_eq!(inst.pin_position("PB5").is_some(), true);
+        assert!(inst.pin_position("PB5").is_some());
         assert_eq!(std::mem::size_of::<Orientation>(), 1);
     }
 

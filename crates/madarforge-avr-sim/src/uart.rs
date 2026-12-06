@@ -61,10 +61,10 @@ impl UartDecoder {
                     lines.push(UartLine { time_ms: self.time_ms, text });
                 }
                 '\r' => {}
-                c if c.is_ascii_graphic() || c == ' ' || c == '\t' => {
-                    if self.current.len() < self.max_line_len {
-                        self.current.push(c);
-                    }
+                c if (c.is_ascii_graphic() || c == ' ' || c == '\t')
+                    && self.current.len() < self.max_line_len =>
+                {
+                    self.current.push(c);
                 }
                 _ => {}
             }
