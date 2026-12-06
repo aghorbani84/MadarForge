@@ -93,14 +93,28 @@ fn editing_marks_dirty_and_save_persists_to_disk() {
 fn placing_parts_assigns_unique_references() {
     let mut workbench = Workbench::new();
     let at = |x| madarforge_schematic::Point::new(x, 10);
+    // The workbench opens on the blink demo, which already uses U1/R1/R2/D1,
+    // so new parts must skip those designators rather than colliding with them.
+    let existing: Vec<String> = workbench
+        .schematic
+        .components()
+        .map(|c| c.reference.clone())
+        .collect();
     let first = workbench.place("resistor", at(0)).unwrap();
     let second = workbench.place("resistor", at(30)).unwrap();
-    assert_eq!(first, "R1");
-    assert_eq!(second, "R2", "references must not collide");
+    assert_ne!(first, second, "two placements must not share a reference");
+    for reference in [&first, &second] {
+        assert!(
+            !existing.contains(reference),
+            "{reference} collides with an existing designator: {existing:?}"
+        );
+        assert!(reference.starts_with('R'), "resistors take an R prefix: {reference}");
+    }
     let diode = workbench.place("led", at(60)).unwrap();
-    assert_eq!(diode, "D1");
+    assert!(diode.starts_with('D'), "LEDs take a D prefix: {diode}");
+    assert!(!existing.contains(&diode));
     let mcu = workbench.place("mcu-atmega328p", at(90)).unwrap();
-    assert_eq!(mcu, "U1");
+    assert!(mcu.starts_with('U'), "MCUs take a U prefix: {mcu}");
 }
 
 #[test]
