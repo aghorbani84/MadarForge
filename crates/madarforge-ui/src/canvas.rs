@@ -308,15 +308,65 @@ fn draw_component(
     }
 
     // ---- reference --------------------------------------------------------
+    // Put the reference on the side *away* from the pins: a supply symbol's
+    // lead leaves downward, so its name belongs above it, not on top of the
+    // "OUT" label. Parts with side pins (the common case) still read below.
     if let Some((min, max)) = component.body() {
         let body = Rect::from_two_pos(view.to_screen(min), view.to_screen(max));
+        let pins = component.pins();
+        let pin_side = pin_side_of(&pins, component);
+        let (pos, align) = match pin_side {
+            PinSide::Below => (Pos2::new(body.center().x, body.min.y - 6.0), egui::Align2::CENTER_BOTTOM),
+            PinSide::Mixed | PinSide::Side | PinSide::Above | PinSide::None => {
+                (Pos2::new(body.center().x, body.max.y + 6.0), egui::Align2::CENTER_TOP)
+            }
+        };
         painter.text(
-            Pos2::new(body.center().x, body.max.y + 11.0),
-            egui::Align2::CENTER_TOP,
+            pos,
+            align,
             &component.reference,
             egui::FontId::proportional(11.0),
             if selected { theme::ACCENT } else { theme::TEXT },
         );
+    }
+}
+
+/// Which side of its body a component's pins leave from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PinSide {
+    /// Every pin is above the body (a ground symbol).
+    Above,
+    /// Every pin is below the body (a supply symbol).
+    Below,
+    /// Pins on the left and right edges (the usual case).
+    Side,
+    /// Pins escape on more than one axis.
+    Mixed,
+    /// No pins at all.
+    None,
+}
+
+/// Classify where a component's pins leave its body.
+fn pin_side_of(
+    pins: &[(&'static str, Point)],
+    component: &madarforge_schematic::model::ComponentInstance,
+) -> PinSide {
+    let Some((min, max)) = component.body() else {
+        return PinSide::None;
+    };
+    if pins.is_empty() {
+        return PinSide::None;
+    }
+    let above = pins.iter().all(|(_, p)| p.y < min.y);
+    let below = pins.iter().all(|(_, p)| p.y > max.y);
+    let side = pins
+        .iter()
+        .all(|(_, p)| p.x < min.x || p.x > max.x);
+    match (above, below, side) {
+        (true, _, _) => PinSide::Above,
+        (_, true, _) => PinSide::Below,
+        (_, _, true) => PinSide::Side,
+        _ => PinSide::Mixed,
     }
 }
 
