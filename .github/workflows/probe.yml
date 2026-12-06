@@ -1,12 +1,23 @@
 name: probe
 on:
   push:
-    branches: [ arena/7980e68a-madarforge ]
+    branches: [ 'arena/7980e68a-madarforge' ]
   workflow_dispatch:
 jobs:
   hello:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: rustc -V && cargo -V && uname -a && avr-gcc --version | head -1 || true
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc simavr binutils-avr 2>&1 | tail -2
+      - name: env
+        run: |
+          echo "RUSTC: $(rustc -V)"; echo "CARGO: $(cargo -V)"
+          echo "::error title=RUSTC::$(rustc -V)"
+      - name: avrtools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-avr avr-libc binutils-avr simavr 2>&1 | tail -1
+          avr-gcc --version | head -1
+          echo "::error title=AVRGCC::$(avr-gcc --version | head -1)"
+          echo "::error title=SIMAVR::$(simavr --help 2>&1 | head -2 | tr '\n' ' ')"
+      - name: fail-on-purpose
+        run: echo "::error title=ANNOTATION_TEST::line1 here" && exit 1
