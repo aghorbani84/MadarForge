@@ -10,7 +10,7 @@
 //! measurable rather than a guess.
 
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
-use madarforge_schematic::model::{Point, Schematic};
+use madarforge_schematic::model::Point;
 
 use crate::state::Workbench;
 use crate::theme;
@@ -72,8 +72,11 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     };
 
     // ---- interaction -----------------------------------------------------
+    // Middle-drag always pans; primary-drag pans when the pan modifier is held
+    // (Space is handled as a drag origin elsewhere, so use Ctrl/Command here).
+    let pan_modifier = ui.input(|i| i.modifiers.command || i.modifiers.ctrl);
     if response.dragged_by(egui::PointerButton::Middle)
-        || (response.dragged_by(egui::PointerButton::Primary) && ui.input(|i| i.modifiers.space))
+        || (response.dragged_by(egui::PointerButton::Primary) && pan_modifier)
     {
         workbench.pan += response.drag_delta();
     }
@@ -125,8 +128,8 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     }
 
     // ---- grid ------------------------------------------------------------
-    let grid_stroke = Stroke::new(1.0, Color32::from_rgb(24, 28, 35));
-    let major_stroke = Stroke::new(1.0, Color32::from_rgb(32, 38, 48));
+    let grid_stroke = Stroke::new(1.0_f32, Color32::from_rgb(24, 28, 35));
+    let major_stroke = Stroke::new(1.0_f32, Color32::from_rgb(32, 38, 48));
     let first_x = view.to_grid(Pos2::new(rect.left(), rect.top())).x / GRID_STEP * GRID_STEP;
     let last_x = view.to_grid(Pos2::new(rect.right(), rect.top())).x;
     let first_y = view.to_grid(Pos2::new(rect.left(), rect.top())).y / GRID_STEP * GRID_STEP;
@@ -158,7 +161,7 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
         let [a, b] = wire.endpoints();
         painter.line_segment(
             [view.to_screen(a), view.to_screen(b)],
-            Stroke::new(1.8, theme::SIGNAL),
+            Stroke::new(1.8_f32, theme::SIGNAL),
         );
     }
     for junction in workbench.schematic.junctions() {
@@ -169,14 +172,14 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     if let (Some(from), Some(to)) = (state.wire_from, state.hover) {
         painter.line_segment(
             [view.to_screen(from), view.to_screen(to)],
-            Stroke::new(1.2, theme::ACCENT.gamma_multiply(0.7)),
+            Stroke::new(1.2_f32, theme::ACCENT.gamma_multiply(0.7)),
         );
         painter.circle_filled(view.to_screen(from), 3.5, theme::ACCENT);
     }
 
     // ---- overlay ---------------------------------------------------------
     let hint = format!(
-        "zoom {:.0}%  ·  {} components  ·  {} wires  ·  space+drag to pan, wheel to zoom",
+        "zoom {:.0}%  ·  {} components  ·  {} wires  ·  middle-drag or ctrl+drag to pan, wheel to zoom",
         workbench.zoom * 100.0,
         workbench.schematic.component_count(),
         workbench.schematic.wires().count()
@@ -208,9 +211,9 @@ fn draw_component(
     let body = Rect::from_center_size(origin, Vec2::new(half_w * 2.0, half_h * 2.0));
 
     let stroke = if selected {
-        Stroke::new(2.0, theme::ACCENT)
+        Stroke::new(2.0_f32, theme::ACCENT)
     } else {
-        Stroke::new(1.2, accent)
+        Stroke::new(1.2_f32, accent)
     };
     painter.rect_filled(body, 3.0, theme::BG_RAISED);
     painter.rect_stroke(body, 3.0, stroke);

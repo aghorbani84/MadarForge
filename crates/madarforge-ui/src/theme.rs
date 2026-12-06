@@ -44,18 +44,18 @@ pub fn visuals() -> Visuals {
     visuals.extreme_bg_color = BG_DEEP;
     visuals.faint_bg_color = BG_RAISED;
     visuals.override_text_color = Some(TEXT);
-    visuals.window_stroke = Stroke::new(1.0, LINE);
+    visuals.window_stroke = Stroke::new(1.0_f32, LINE);
     visuals.selection.bg_fill = ACCENT_DIM;
-    visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+    visuals.selection.stroke = Stroke::new(1.0_f32, ACCENT);
     visuals.hyperlink_color = ACCENT;
     visuals.widgets.noninteractive.bg_fill = BG_PANEL;
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT_DIM);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT_DIM);
     visuals.widgets.inactive.bg_fill = BG_RAISED;
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.hovered.bg_fill = Color32::from_rgb(38, 46, 58);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, ACCENT);
     visuals.widgets.active.bg_fill = ACCENT_DIM;
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, ACCENT);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, ACCENT);
     visuals
 }
 

@@ -623,7 +623,7 @@ fn memory_bar(ui: &mut egui::Ui, label: &str, used: u32, total: u32, colour: Col
     ui.painter().rect_filled(rect, 2.0, theme::BG_DEEP);
     let filled = egui::Rect::from_min_size(rect.min, Vec2::new(rect.width() * fraction, rect.height()));
     ui.painter().rect_filled(filled, 2.0, colour);
-    ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0, theme::LINE));
+    ui.painter().rect_stroke(rect, 2.0, Stroke::new(1.0_f32, theme::LINE));
     fraction
 }
 
