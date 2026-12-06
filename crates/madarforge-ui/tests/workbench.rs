@@ -118,6 +118,54 @@ fn placing_parts_assigns_unique_references() {
 }
 
 #[test]
+fn placing_a_part_never_lands_on_top_of_another() {
+    let mut workbench = Workbench::new();
+    // Ten parts dropped at the same hint must all find distinct, free space.
+    let hint = madarforge_schematic::Point::new(0, 0);
+    let mut placed = Vec::new();
+    for _ in 0..10 {
+        let at = workbench.free_spot("resistor", hint);
+        let reference = workbench.place("resistor", at).unwrap();
+        placed.push(reference);
+    }
+    let components: Vec<_> = workbench.schematic.components().collect();
+    for (i, a) in components.iter().enumerate() {
+        let (amin, amax) = a.body().expect("symbol body");
+        for b in components.iter().skip(i + 1) {
+            let (bmin, bmax) = b.body().expect("symbol body");
+            let overlap = !(amax.x < bmin.x || amin.x > bmax.x || amax.y < bmin.y || amin.y > bmax.y);
+            assert!(
+                !overlap,
+                "{} at {:?} overlaps {} at {:?}",
+                a.reference, a.position, b.reference, b.position
+            );
+        }
+    }
+    // Ten resistors plus the demo's own parts: nothing was silently dropped.
+    assert_eq!(components.len(), 5 + 10);
+}
+
+#[test]
+fn the_demo_geometry_is_drawable() {
+    let mut workbench = Workbench::new();
+    workbench.run_erc();
+    // Every symbol must have a body, and every pin must be reachable on the
+    // canvas — i.e. the bounding box the canvas fits to covers every pin.
+    let (min, max) = workbench.schematic.bounds().expect("demo has geometry");
+    for component in workbench.schematic.components() {
+        assert!(component.body().is_some(), "{} has no body", component.reference);
+        for (name, pin) in component.pins() {
+            assert!(
+                pin.x >= min.x && pin.x <= max.x && pin.y >= min.y && pin.y <= max.y,
+                "{} pin {} at {pin:?} falls outside the fitted bounds {min:?}..{max:?}",
+                component.reference,
+                name
+            );
+        }
+    }
+}
+
+#[test]
 fn erc_reports_no_errors_on_the_canonical_blink_demo() {
     let mut workbench = Workbench::new();
     workbench.run_erc();

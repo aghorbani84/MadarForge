@@ -46,6 +46,32 @@ equality exact and nets reproducible. A component has a placement
 `Point` and an `Orientation`; pin positions are derived from the symbol
 definition and the transform.
 
+A symbol is **described, not implied**. Each part in the library declares a
+`Symbol { half, stub }` — the body's half extents and the distance from the body
+edge to a pin's connect point — and every pin declares its own symbol-local
+`at`. `ComponentInstance::pin_position` applies mirroring and the placement
+orientation to those coordinates; `ComponentInstance::body()` returns the body
+box, and `Schematic::component_at` hit-tests against it.
+
+That matters because the obvious alternative is wrong. The first implementation
+placed pins on a generic ladder (`x = -12`, 2 units apart) regardless of part:
+a 26-pin MCU then ran 40 units past its own outline and two-terminal parts got
+both leads stacked on the same edge, so wires crossed bodies and click targets
+did not match what was drawn. The library now states each part's geometry once,
+and the renderer, the hit test and the bounding box all read it.
+
+Two invariants are enforced by tests over the whole library:
+
+- every pin lies exactly `stub` units outside the body on one axis, and no two
+  pins share a connect point;
+- two-terminal parts (`resistor`, `led`, `capacitor`, `button`) have their leads
+  on opposite sides, so a signal chain reads left to right.
+
+Because pin coordinates changed, the persisted scenario schema moved to
+**version 2**. A version-1 file holds wire endpoints derived from the old
+layout; loading it into the new geometry would draw disconnected wires, so it is
+rejected with a schema-mismatch error instead of being silently mis-converted.
+
 Net resolution (`Schematic::resolve_nets`) is geometric:
 
 1. every pin contributes an anchor at its absolute position;

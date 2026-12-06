@@ -22,7 +22,7 @@ pub mod netlist;
 pub mod scenario;
 
 pub use component::{
-    ComponentKind, ComponentSpec, PinDef, PinType, SimClass, COMPONENT_SPECS, spec_for,
+    ComponentKind, ComponentSpec, PinDef, PinType, SimClass, Symbol, COMPONENT_SPECS, spec_for,
 };
 pub use erc::{erc_check, ErcCode, ErcFinding, ErcSeverity};
 pub use model::{

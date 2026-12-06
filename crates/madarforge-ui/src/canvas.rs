@@ -150,16 +150,8 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
                     }
                 }
                 None => {
-                    let hit = workbench
-                        .schematic
-                        .components()
-                        .find(|c| {
-                            let local = view.to_grid(pointer);
-                            (local.x - c.position.x).abs() <= 12
-                                && (local.y - c.position.y).abs() <= 16
-                        })
-                        .map(|c| c.id);
-                    state.selected = hit;
+                    // Hit testing is a model question, not a canvas guess.
+                    state.selected = workbench.schematic.component_at(view.to_grid(pointer));
                     state.wire_from = None;
                 }
             }
@@ -189,13 +181,9 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
         y += GRID_STEP;
     }
 
-    // ---- components ------------------------------------------------------
-    for component in workbench.schematic.components() {
-        let selected = state.selected == Some(component.id);
-        draw_component(&painter, &view, component, selected);
-    }
-
     // ---- wires -----------------------------------------------------------
+    // Wires first, symbols on top: a wire that runs behind a body must look
+    // like it passes behind it, not through it. This is the usual EDA order.
     for wire in workbench.schematic.wires() {
         let [a, b] = wire.endpoints();
         painter.line_segment(
@@ -205,6 +193,12 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     }
     for junction in workbench.schematic.junctions() {
         painter.circle_filled(view.to_screen(junction.position), 3.0, theme::SIGNAL);
+    }
+
+    // ---- components ------------------------------------------------------
+    for component in workbench.schematic.components() {
+        let selected = state.selected == Some(component.id);
+        draw_component(&painter, &view, component, selected);
     }
 
     // ---- wire preview ----------------------------------------------------
@@ -234,50 +228,238 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     changed
 }
 
+/// Draw one symbol: leads, body and reference.
+///
+/// The geometry comes from [`madarforge_schematic::Symbol`] and the pin connect
+/// points from the model, so what is drawn is exactly what ERC and the net
+/// resolver see. Nothing here invents coordinates.
 fn draw_component(
     painter: &egui::Painter,
     view: &View,
     component: &madarforge_schematic::model::ComponentInstance,
     selected: bool,
 ) {
-    let origin = view.to_screen(component.position);
     let accent = component
         .spec()
         .map(|spec| theme::accent(spec.accent))
         .unwrap_or(theme::TEXT);
-    // Symbol bodies are drawn in grid units and scaled with the view.
-    let half_w = 11.0 * view.scale;
-    let half_h = 13.0 * view.scale;
-    let body = Rect::from_center_size(origin, Vec2::new(half_w * 2.0, half_h * 2.0));
 
-    let stroke = if selected {
-        Stroke::new(2.0_f32, theme::ACCENT)
-    } else {
-        Stroke::new(1.2_f32, accent)
-    };
-    painter.rect_filled(body, 3.0, theme::BG_RAISED);
-    painter.rect_stroke(body, 3.0, stroke);
-
-    // Pins, so connectivity is visible rather than implied.
-    for (name, position) in component.pins() {
-        let screen = view.to_screen(position);
-        painter.circle_filled(screen, 2.6, accent);
-        if view.scale > 7.0 {
-            painter.text(
-                screen + Vec2::new(4.0, -4.0),
-                egui::Align2::LEFT_BOTTOM,
-                name,
-                egui::FontId::monospace(9.0),
-                theme::TEXT_DIM,
-            );
+    // ---- leads ------------------------------------------------------------
+    // Drawn first so the body covers their inner ends.
+    let lead_stroke = Stroke::new(1.4_f32, accent.gamma_multiply(0.85));
+    for (_, pin) in component.pins() {
+        if let Some(inner) = lead_root(component, pin) {
+            painter.line_segment([view.to_screen(inner), view.to_screen(pin)], lead_stroke);
         }
     }
 
-    painter.text(
-        origin,
-        egui::Align2::CENTER_CENTER,
-        &component.reference,
-        egui::FontId::proportional(12.0),
-        theme::TEXT,
-    );
+    // ---- body -------------------------------------------------------------
+    if let Some((min, max)) = component.body() {
+        let body = Rect::from_two_pos(view.to_screen(min), view.to_screen(max));
+        let stroke = if selected {
+            Stroke::new(2.0_f32, theme::ACCENT)
+        } else {
+            Stroke::new(1.2_f32, accent)
+        };
+        painter.rect_filled(body, 3.0, theme::BG_RAISED);
+        painter.rect_stroke(body, 3.0, stroke);
+    }
+
+    // ---- glyph ------------------------------------------------------------
+    // A few parts are recognisable at a glance and not drawing them makes every
+    // box look identical; keep these schematic-standard and cheap.
+    if let Some(spec) = component.spec() {
+        glyph(painter, view, component, spec.id, accent);
+    }
+
+    // ---- pins -------------------------------------------------------------
+    // Labels sit outside the body on the side the pin leaves from, so they never
+    // overlap the glyph. They are only worth drawing once the text fits.
+    let body_rect = component.body().map(|(min, max)| {
+        Rect::from_two_pos(view.to_screen(min), view.to_screen(max))
+    });
+    for (name, position) in component.pins() {
+        let screen = view.to_screen(position);
+        painter.circle_filled(screen, 2.4, accent);
+        let Some(body) = body_rect else { continue };
+        // A 26-pin MCU at fit zoom would be a wall of text, so only the
+        // electrically interesting pins carry a label until you zoom in.
+        let crowded = view.scale < 7.0;
+        let labelled = !crowded || is_interesting_pin(name);
+        if !labelled {
+            continue;
+        }
+        let left = screen.x < body.center().x;
+        let above = screen.y < body.center().y;
+        let offset = Vec2::new(if left { -5.0 } else { 5.0 }, if above { -5.0 } else { 5.0 });
+        let align = match (left, above) {
+            (true, true) => egui::Align2::RIGHT_BOTTOM,
+            (true, false) => egui::Align2::RIGHT_TOP,
+            (false, true) => egui::Align2::LEFT_BOTTOM,
+            (false, false) => egui::Align2::LEFT_TOP,
+        };
+        painter.text(
+            screen + offset,
+            align,
+            name,
+            egui::FontId::monospace(9.0),
+            theme::TEXT_DIM,
+        );
+    }
+
+    // ---- reference --------------------------------------------------------
+    if let Some((min, max)) = component.body() {
+        let body = Rect::from_two_pos(view.to_screen(min), view.to_screen(max));
+        painter.text(
+            Pos2::new(body.center().x, body.max.y + 11.0),
+            egui::Align2::CENTER_TOP,
+            &component.reference,
+            egui::FontId::proportional(11.0),
+            if selected { theme::ACCENT } else { theme::TEXT },
+        );
+    }
+}
+
+/// Pins a reader needs at low zoom: power, ground, and the pins the demo uses.
+///
+/// Everything else gets a label once the canvas is zoomed in far enough that 26
+/// names do not collide.
+fn is_interesting_pin(name: &str) -> bool {
+    matches!(name.to_ascii_uppercase().as_str(), "VCC" | "GND" | "PB5" | "IN" | "OUT" | "A" | "K" | "1" | "2")
+}
+
+/// Where a lead leaves the body: the point on the body edge nearest its pin.
+fn lead_root(
+    component: &madarforge_schematic::model::ComponentInstance,
+    pin: Point,
+) -> Option<Point> {
+    let (min, max) = component.body()?;
+    let x = pin.x.clamp(min.x, max.x);
+    let y = pin.y.clamp(min.y, max.y);
+    Some(Point::new(x, y))
+}
+
+/// Standard schematic marks for the parts where a plain box would be ambiguous.
+fn glyph(
+    painter: &egui::Painter,
+    view: &View,
+    component: &madarforge_schematic::model::ComponentInstance,
+    type_id: &str,
+    accent: Color32,
+) {
+    let (min, max) = match component.body() {
+        Some(b) => b,
+        None => return,
+    };
+    let body = Rect::from_two_pos(view.to_screen(min), view.to_screen(max));
+    let stroke = Stroke::new(1.3_f32, accent.gamma_multiply(0.95));
+    let centre = body.center();
+
+    match type_id {
+        "resistor" => {
+            // Zig-zag across the body.
+            let w = body.width() * 0.62;
+            let h = body.height() * 0.42;
+            let mut pts = Vec::new();
+            let steps = 6;
+            for i in 0..=steps {
+                let t = i as f32 / steps as f32;
+                let x = centre.x - w * 0.5 + w * t;
+                let y = if i == 0 || i == steps {
+                    centre.y
+                } else if i % 2 == 1 {
+                    centre.y - h * 0.5
+                } else {
+                    centre.y + h * 0.5
+                };
+                pts.push(Pos2::new(x, y));
+            }
+            for pair in pts.windows(2) {
+                painter.line_segment([pair[0], pair[1]], stroke);
+            }
+        }
+        "capacitor" => {
+            // Two parallel plates.
+            let gap = body.width() * 0.16;
+            let h = body.height() * 0.55;
+            for dx in [-gap, gap] {
+                painter.line_segment(
+                    [
+                        Pos2::new(centre.x + dx, centre.y - h * 0.5),
+                        Pos2::new(centre.x + dx, centre.y + h * 0.5),
+                    ],
+                    stroke,
+                );
+            }
+        }
+        "led" => {
+            // Diode triangle plus cathode bar and two emission arrows.
+            let s = body.height() * 0.34;
+            let tri = vec![
+                Pos2::new(centre.x - s * 0.6, centre.y - s),
+                Pos2::new(centre.x - s * 0.6, centre.y + s),
+                Pos2::new(centre.x + s * 0.75, centre.y),
+            ];
+            painter.add(egui::Shape::convex_polygon(tri, Color32::TRANSPARENT, stroke));
+            painter.line_segment(
+                [
+                    Pos2::new(centre.x + s * 0.75, centre.y - s),
+                    Pos2::new(centre.x + s * 0.75, centre.y + s),
+                ],
+                stroke,
+            );
+            for dy in [-1.0_f32, 0.45] {
+                let from = Pos2::new(centre.x + s * 0.2, centre.y + s * dy);
+                let to = from + Vec2::new(s * 0.8, -s * 0.7);
+                painter.line_segment([from, to], stroke);
+                painter.line_segment(
+                    [to, to + Vec2::new(-s * 0.3, 0.0)],
+                    stroke,
+                );
+                painter.line_segment(
+                    [to, to + Vec2::new(0.0, s * 0.28)],
+                    stroke,
+                );
+            }
+        }
+        "gnd" => {
+            // Three shrinking bars under the lead.
+            let top = body.min.y;
+            for (i, frac) in [1.0_f32, 0.6, 0.25].iter().enumerate() {
+                let w = body.width() * 0.8 * frac;
+                let y = top + body.height() * (0.45 + i as f32 * 0.22);
+                painter.line_segment(
+                    [Pos2::new(centre.x - w * 0.5, y), Pos2::new(centre.x + w * 0.5, y)],
+                    stroke,
+                );
+            }
+        }
+        "vcc" => {
+            // An arrow pointing up, to the rail.
+            let tip = Pos2::new(centre.x, body.min.y + body.height() * 0.25);
+            painter.line_segment([Pos2::new(centre.x, tip.y), Pos2::new(centre.x, body.max.y - 1.0)], stroke);
+            painter.line_segment([tip, tip + Vec2::new(-body.width() * 0.28, body.height() * 0.3)], stroke);
+            painter.line_segment([tip, tip + Vec2::new(body.width() * 0.28, body.height() * 0.3)], stroke);
+        }
+        "button" => {
+            // Two contacts and a bar.
+            let r = body.width() * 0.22;
+            painter.line_segment(
+                [Pos2::new(centre.x - r, centre.y - r), Pos2::new(centre.x - r, centre.y + r)],
+                stroke,
+            );
+            painter.line_segment(
+                [Pos2::new(centre.x + r, centre.y - r), Pos2::new(centre.x + r, centre.y + r)],
+                stroke,
+            );
+            painter.line_segment(
+                [
+                    Pos2::new(centre.x - r * 1.6, centre.y - r * 0.5),
+                    Pos2::new(centre.x + r * 1.6, centre.y - r * 0.5),
+                ],
+                stroke,
+            );
+        }
+        _ => {}
+    }
 }

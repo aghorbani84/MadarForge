@@ -270,10 +270,10 @@ impl WorkbenchApp {
                                 )
                                 .clicked()
                             {
-                                let at = madarforge_schematic::Point::new(
-                                    40 + (self.state.schematic.component_count() as i32) * 6,
-                                    80,
-                                );
+                                // Place below the demo's ground bus, where there is
+                                // free space, rather than on top of the circuit.
+                                let hint = madarforge_schematic::Point::new(20, 80);
+                                let at = self.state.free_spot(id, hint);
                                 match self.state.place(id, at) {
                                     Ok(reference) => {
                                         self.state.status =
@@ -341,10 +341,8 @@ impl WorkbenchApp {
                                 ))
                                 .clicked()
                             {
-                                let at = madarforge_schematic::Point::new(
-                                    40 + (self.state.schematic.component_count() as i32) * 4,
-                                    60,
-                                );
+                                let hint = madarforge_schematic::Point::new(20, 80);
+                                let at = self.state.free_spot(spec.id, hint);
                                 match self.state.place(spec.id, at) {
                                     Ok(reference) => {
                                         self.state.status = format!("Placed {reference} ({})", spec.id);

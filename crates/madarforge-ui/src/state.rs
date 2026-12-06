@@ -402,6 +402,37 @@ impl Workbench {
     }
 
     /// Add a component at a grid position, with a unique reference designator.
+    /// A free spot for a new part near `hint`, clear of every existing body.
+    ///
+    /// Placing a part on top of another symbol looks like the editor dropped it,
+    /// so the click point is a hint: the part goes to the nearest spot to its
+    /// right whose body box does not overlap anything already drawn. The size
+    /// comes from the symbol itself, so this stays correct when geometry changes.
+    pub fn free_spot(&self, type_id: &str, hint: Point) -> Point {
+        let half = madarforge_schematic::spec_for(type_id)
+            .map(|spec| spec.symbol.half)
+            .unwrap_or((6, 6));
+        let mut candidate = hint;
+        for _ in 0..200 {
+            let (min, max) = (
+                Point::new(candidate.x - half.0, candidate.y - half.1),
+                Point::new(candidate.x + half.0, candidate.y + half.1),
+            );
+            let clear = self.schematic.components().all(|c| match c.body() {
+                Some((cmin, cmax)) => {
+                    max.x < cmin.x || min.x > cmax.x || max.y < cmin.y || min.y > cmax.y
+                }
+                None => true,
+            });
+            if clear {
+                return candidate;
+            }
+            // Step right by a full body width plus a gutter, staying on the row.
+            candidate.x += half.0 * 2 + 14;
+        }
+        candidate
+    }
+
     pub fn place(&mut self, type_id: &str, at: Point) -> Result<String, String> {
         let prefix = reference_prefix(type_id);
         let reference = (1..)

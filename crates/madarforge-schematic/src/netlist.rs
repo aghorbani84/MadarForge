@@ -111,22 +111,19 @@ mod tests {
     use crate::model::{Orientation, Point};
 
     fn blink_schematic() -> Schematic {
+        use crate::model::Schematic as _;
         let mut s = Schematic::new();
         let mcu = s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
-        let led = s.add_component("led", "D1", Point::new(40, 0), Orientation::Deg0).unwrap();
-        let res = s.add_component("resistor", "R1", Point::new(25, 0), Orientation::Deg0).unwrap();
+        // Signal chain on one row, far enough apart that no body overlaps a lead.
+        let led = s.add_component("led", "D1", Point::new(62, -10), Orientation::Deg0).unwrap();
+        let res = s.add_component("resistor", "R1", Point::new(40, -10), Orientation::Deg0).unwrap();
         let pb5 = s.component(mcu).unwrap().pin_position("PB5").unwrap();
         let r1 = s.component(res).unwrap().pin_position("1").unwrap();
         let r2 = s.component(res).unwrap().pin_position("2").unwrap();
         let anode = s.component(led).unwrap().pin_position("A").unwrap();
-        // PB5 -- R1.1
-        let corner1 = Point::new(pb5.x, r1.y);
-        s.add_wire(pb5, corner1).unwrap();
-        s.add_wire(corner1, r1).unwrap();
-        // R1.2 -- D1.A
-        let corner2 = Point::new(r2.x, anode.y);
-        s.add_wire(r2, corner2).unwrap();
-        s.add_wire(corner2, anode).unwrap();
+        // PB5 -- R1.1 and R1.2 -- D1.A are both straight runs on y = -10.
+        s.route(pb5, r1).unwrap();
+        s.route(r2, anode).unwrap();
         s
     }
 
