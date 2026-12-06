@@ -358,9 +358,13 @@ mod tests {
         if !report.can_build() {
             assert!(report.problems().len() >= Tool::all().len());
         }
+        // Whatever the host, every tool is described: a missing one carries an
+        // install hint naming the Arch package, never a silent "assume present".
         let gcc = report.get(Tool::AvrGcc).unwrap();
-        assert_eq!(gcc.status, ToolchainStatus::Missing);
-        assert!(gcc.diagnostic.as_ref().unwrap().hint.as_deref().unwrap().contains("avr-gcc"));
+        if gcc.status == ToolchainStatus::Missing {
+            let hint = gcc.diagnostic.as_ref().unwrap().hint.as_deref().unwrap();
+            assert!(hint.contains("avr-gcc"));
+        }
     }
 
     #[test]
