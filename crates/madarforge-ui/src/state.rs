@@ -511,15 +511,9 @@ pub fn parse_clock_hz(text: &str) -> Option<u32> {
 }
 
 /// A small, deterministic frame-timing helper used by the diagnostics overlay.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct FrameTimer {
     last: Option<Instant>,
-}
-
-impl Default for FrameTimer {
-    fn default() -> Self {
-        Self { last: None }
-    }
 }
 
 impl FrameTimer {
