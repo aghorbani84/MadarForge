@@ -738,8 +738,9 @@ mod tests {
         s.add_component("led", "D1", Point::new(10, 10), Orientation::Deg0).unwrap();
         s.add_wire(Point::new(0, 0), Point::new(30, 0)).unwrap();
         let (min, max) = s.bounds().unwrap();
-        assert_eq!(min, Point::new(0, 0));
-        assert!(max.x >= 30);
+        // The LED symbol places pins 12 units left of its anchor.
+        assert_eq!(min, Point::new(-2, 0));
+        assert_eq!(max, Point::new(30, 10));
     }
 
     #[test]

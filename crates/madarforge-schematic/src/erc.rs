@@ -106,6 +106,16 @@ pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
             }
             continue;
         }
+        // A component that is not wired at all is "just placed": it has no
+        // meaningful pin-level findings yet, and warning on every pin of a
+        // dragged-in part would be noise. Net-level rules still apply.
+        let any_pin_connected = spec
+            .pins
+            .iter()
+            .any(|p| nets.net_of_pin(comp.id, p.name).is_some());
+        if !any_pin_connected {
+            continue;
+        }
         for pin in spec.pins {
             if pin.pin_type == PinType::NoConnect {
                 continue;
@@ -245,7 +255,10 @@ mod tests {
 
     #[test]
     fn unconnected_passive_pins_are_warnings() {
-        let (s, _mcu, _led, _res) = base();
+        let (mut s, _mcu, led, _res) = base();
+        // Wire the LED anode; its cathode then becomes a real omission.
+        let a = s.component(led).unwrap().pin_position("A").unwrap();
+        s.add_wire(a, Point::new(a.x, a.y - 6)).unwrap();
         let findings = erc_check(&s);
         let unconnected: Vec<_> = findings.iter().filter(|f| f.code == ErcCode::UnconnectedPin).collect();
         assert!(!unconnected.is_empty());
