@@ -8,9 +8,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Generate the lockfile
-        run: cargo generate-lockfile && ls -l Cargo.lock && grep -c '^name = ' Cargo.lock
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cargo-lock
-          path: Cargo.lock
+      - name: Generate the lockfile and emit it as annotations
+        run: |
+          cargo generate-lockfile
+          echo "lockfile has $(grep -c '^name = ' Cargo.lock) packages"
+          awk '{ printf "%s\\n", $0 }' Cargo.lock > escaped.txt
+          # GitHub truncates annotation messages, so chunk by line count.
+          split -l 60 escaped.txt chunk_
+          i=0
+          for f in chunk_*; do
+            i=$((i+1))
+            echo "::error title=LOCK${i}::$(cat $f)"
+          done
+          echo "chunks: $i"
