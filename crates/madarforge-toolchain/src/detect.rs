@@ -370,11 +370,11 @@ mod tests {
         let report = detect_all(&[]);
         let objcopy = report.get(Tool::AvrObjcopy).unwrap();
         let gdb = report.get(Tool::AvrGdb).unwrap();
-        if objcopy.diagnostic.is_some() {
-            assert_eq!(objcopy.diagnostic.as_ref().unwrap().severity, Severity::Error);
+        if let Some(diagnostic) = &objcopy.diagnostic {
+            assert_eq!(diagnostic.severity, Severity::Error);
         }
-        if gdb.diagnostic.is_some() {
-            assert_eq!(gdb.diagnostic.as_ref().unwrap().severity, Severity::Warning);
+        if let Some(diagnostic) = &gdb.diagnostic {
+            assert_eq!(diagnostic.severity, Severity::Warning);
         }
         assert!(Tool::AvrObjcopy.required());
         assert!(!Tool::AvrGdb.required());
