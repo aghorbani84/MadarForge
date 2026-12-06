@@ -256,13 +256,10 @@ mod tests {
     fn conflicting_power_sources_are_errors() {
         let mut s = Schematic::new();
         let v1 = s.add_component("vcc", "V1", Point::new(0, 0), Orientation::Deg0).unwrap();
-        let v2 = s.add_component("vcc", "V2", Point::new(10, 0), Orientation::Deg0).unwrap();
+        let v2 = s.add_component("vcc", "V2", Point::new(30, 30), Orientation::Deg0).unwrap();
         let p1 = s.component(v1).unwrap().pin_position("OUT").unwrap();
         let p2 = s.component(v2).unwrap().pin_position("OUT").unwrap();
-        let mid = Point::new(p1.x.max(p2.x), p1.y);
-        // p1 is at local (-12, -10) + (0,0); p2 offset by 10 → same y, x+10.
-        s.add_wire(p1, Point::new(mid.x, p1.y)).unwrap();
-        s.add_wire(Point::new(mid.x, p1.y), p2).unwrap();
+        s.route(p1, p2).unwrap();
         let findings = erc_check(&s);
         assert!(codes(&findings).contains(&ErcCode::ConflictingPowerSources));
     }

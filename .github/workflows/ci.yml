@@ -61,8 +61,10 @@ jobs:
           cargo llvm-cov --workspace --summary-only --ignore-filename-regex 'crates/madarforge-cli/src/main.rs' | tee coverage.txt
       - name: Enforce 70% line coverage
         run: |
+          cat coverage.txt
           total=$(grep '^TOTAL' coverage.txt | tail -1)
           pct=$(echo "$total" | awk '{print $(NF-1)}')
+          echo "::warning title=COVERAGE::workspace line coverage ${pct}%"
           echo "line coverage: $pct%"
           awk -v p="$pct" 'BEGIN { if (p+0 < 70) { print "coverage below 70% gate"; exit 1 } }'
       - name: Upload coverage summary

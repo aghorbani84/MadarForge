@@ -339,6 +339,30 @@ impl Schematic {
         self.wires.remove(&id).ok_or(SchematicError::UnknownWire(id))
     }
 
+    /// Route an orthogonal L-shaped path between two points.
+    ///
+    /// Degenerate segments (zero length) are skipped, and T-connections onto
+    /// existing wires are preserved because wire endpoints are net anchors.
+    pub fn route(&mut self, from: Point, to: Point) -> Result<Vec<WireId>, SchematicError> {
+        if from == to {
+            return Err(SchematicError::ZeroLengthWire { id: WireId(0) });
+        }
+        let mut ids = Vec::new();
+        if from.x != to.x {
+            // Horizontal first, then vertical.
+            let bend = Point::new(to.x, from.y);
+            if bend != from {
+                ids.push(self.add_wire(from, bend)?);
+            }
+            if to != bend {
+                ids.push(self.add_wire(bend, to)?);
+            }
+        } else {
+            ids.push(self.add_wire(from, to)?);
+        }
+        Ok(ids)
+    }
+
     /// Add an explicit junction at a point.
     pub fn add_junction(&mut self, position: Point) -> Junction {
         let j = Junction { position };
@@ -609,16 +633,28 @@ mod tests {
 
     #[test]
     fn wire_connects_two_pins_it_touches() {
-        let (mut s, led, res) = wire_to_pin_schematic();
+        let mut s = Schematic::new();
+        let led = s.add_component("led", "D1", Point::new(40, 10), Orientation::Deg0).unwrap();
+        let res = s.add_component("resistor", "R1", Point::new(20, 20), Orientation::Deg0).unwrap();
         let a = s.component(led).unwrap().pin_position("A").unwrap();
         let one = s.component(res).unwrap().pin_position("1").unwrap();
-        // Route: pin -> same row horizontally (must be aligned for simplicity)
-        let corner = Point::new(a.x, one.y);
-        s.add_wire(a, corner).unwrap();
-        s.add_wire(corner, one).unwrap();
+        s.route(a, one).unwrap();
         let nets = s.resolve_nets();
         assert!(nets.connected((led, "A"), (res, "1")));
         assert_eq!(nets.count(), 1);
+    }
+
+    #[test]
+    fn route_skips_degenerate_segments() {
+        let mut s = Schematic::new();
+        // Already vertically aligned: a single wire.
+        let ids = s.route(Point::new(0, 0), Point::new(0, 10)).unwrap();
+        assert_eq!(ids.len(), 1);
+        // Diagonal endpoints: exactly two segments and a bend in between.
+        let ids = s.route(Point::new(0, 0), Point::new(10, 10)).unwrap();
+        assert_eq!(ids.len(), 2);
+        // Same point is refused rather than creating a zero-length wire.
+        assert!(s.route(Point::new(5, 5), Point::new(5, 5)).is_err());
     }
 
     #[test]
