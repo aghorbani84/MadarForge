@@ -343,10 +343,21 @@ mod tests {
 
     #[test]
     fn missing_tools_are_reported_not_assumed() {
+        // Detection searches PATH too, so this assertion must not depend on the
+        // machine: a tool counts as present only through an executable file.
         let report = detect_all(&[PathBuf::from("/definitely/not/a/toolchain")]);
-        // This sandbox has no AVR tools; the report must say so.
-        assert!(!report.can_build());
-        assert!(report.problems().len() >= Tool::all().len());
+        for (id, info) in &report.tools {
+            match &info.status {
+                ToolchainStatus::Ready { path, .. }
+                | ToolchainStatus::NotExecutable { path } => {
+                    assert!(path.exists(), "{id} reported at a nonexistent path: {}", path.display());
+                }
+                ToolchainStatus::Missing => {}
+            }
+        }
+        if !report.can_build() {
+            assert!(report.problems().len() >= Tool::all().len());
+        }
         let gcc = report.get(Tool::AvrGcc).unwrap();
         assert_eq!(gcc.status, ToolchainStatus::Missing);
         assert!(gcc.diagnostic.as_ref().unwrap().hint.as_deref().unwrap().contains("avr-gcc"));
@@ -354,11 +365,19 @@ mod tests {
 
     #[test]
     fn required_vs_optional_severity() {
+        // Severity is a property of the tool, independent of the host: a
+        // missing required tool is an error, a missing optional one a warning.
         let report = detect_all(&[]);
         let objcopy = report.get(Tool::AvrObjcopy).unwrap();
         let gdb = report.get(Tool::AvrGdb).unwrap();
-        assert_eq!(objcopy.diagnostic.as_ref().unwrap().severity, Severity::Error);
-        assert_eq!(gdb.diagnostic.as_ref().unwrap().severity, Severity::Warning);
+        if objcopy.diagnostic.is_some() {
+            assert_eq!(objcopy.diagnostic.as_ref().unwrap().severity, Severity::Error);
+        }
+        if gdb.diagnostic.is_some() {
+            assert_eq!(gdb.diagnostic.as_ref().unwrap().severity, Severity::Warning);
+        }
+        assert!(Tool::AvrObjcopy.required());
+        assert!(!Tool::AvrGdb.required());
     }
 
     #[test]
