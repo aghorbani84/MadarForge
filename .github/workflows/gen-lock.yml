@@ -1,5 +1,7 @@
 name: gen-lock
 on:
+  push:
+    paths: [ 'Cargo.toml' ]
   workflow_dispatch:
 jobs:
   lock:
