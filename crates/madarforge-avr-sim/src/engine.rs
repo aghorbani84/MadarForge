@@ -94,7 +94,32 @@ pub struct SimLaunch {
     pub max_runtime: Duration,
 }
 
+/// Why a simulation run had no pin tracing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TraceCapability {
+    /// The engine advertises `--add-trace`; GPIO edges will be reported.
+    Available,
+    /// The engine predates `--add-trace`; only UART output is available.
+    Unavailable,
+}
+
 impl SimLaunch {
+    /// Ask the engine whether GPIO tracing is supported.
+    pub fn trace_capability(&self) -> TraceCapability {
+        if self.trace_pins.is_empty() || supports_pin_tracing(&self.engine) {
+            TraceCapability::Available
+        } else {
+            TraceCapability::Unavailable
+        }
+    }
+
+    /// Drop trace pins so the run is still valid on engines without support.
+    pub fn without_tracing(&self) -> Self {
+        let mut launch = self.clone();
+        launch.trace_pins.clear();
+        launch
+    }
+
     /// Validate the launch description.
     pub fn validate(&self) -> Result<(), SimError> {
         if !self.engine.is_file() {
@@ -332,6 +357,33 @@ impl SimavrEngine {
 impl Drop for SimavrEngine {
     fn drop(&mut self) {
         self.kill();
+    }
+}
+
+/// Does the installed engine support `--add-trace` (GPIO tracing)?
+///
+/// The flag arrived after simavr 1.6; distributions such as Debian bookworm
+/// still ship 1.6, where the flag is silently ignored and the following value
+/// would be misread as a firmware file. We therefore parse `--help` output
+/// instead of assuming, and report the truth.
+pub fn supports_pin_tracing(engine: &std::path::Path) -> bool {
+    let mut cmd = std::process::Command::new(engine);
+    cmd.arg("--help");
+    cmd.env_clear();
+    if let Some(path) = std::env::var_os("PATH") {
+        cmd.env("PATH", path);
+    }
+    cmd.env("LC_ALL", "C");
+    match cmd.output() {
+        Ok(out) => {
+            let text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            text.contains("--add-trace")
+        }
+        Err(_) => false,
     }
 }
 

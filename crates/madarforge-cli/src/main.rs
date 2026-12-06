@@ -464,6 +464,18 @@ fn cmd_simulate(args: &[String]) -> Result<(), CliError> {
         trace_pins: trace_pins.clone(),
         max_runtime: Duration::from_secs(seconds),
     };
+    if !firmware.is_file() {
+        return Err(CliError::Failure(format!("firmware '{}' does not exist", firmware.display())));
+    }
+    let launch = match launch.trace_capability() {
+        madarforge_avr_sim::TraceCapability::Available => launch,
+        madarforge_avr_sim::TraceCapability::Unavailable => {
+            println!(
+                "note: this simavr build does not support --add-trace (GPIO tracing);\n      running with UART console output only."
+            );
+            launch.without_tracing()
+        }
+    };
     println!("Launching engine:");
     println!("  {}", launch.arguments().join(" "));
     let events = madarforge_avr_sim::engine::run_for(&launch, Duration::from_secs(seconds))
@@ -486,10 +498,10 @@ fn cmd_simulate(args: &[String]) -> Result<(), CliError> {
         }
     }
     println!("\n{events_len} events, {pins} pin transitions", events_len = events.len());
-    if trace_pins.is_empty() {
-        println!("note: no traced pins resolved from the schematic");
+    if launch.trace_pins.is_empty() {
+        println!("pin tracing: unavailable (engine or schematic provides no traces)");
     } else {
-        println!("traced: {}", trace_pins.join(", "));
+        println!("traced: {}", launch.trace_pins.join(", "));
     }
     if !uart_lines.is_empty() {
         println!("\nUART output ({} lines):", uart_lines.len());

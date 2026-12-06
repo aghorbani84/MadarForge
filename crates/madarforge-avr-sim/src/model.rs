@@ -46,6 +46,11 @@ pub fn pin_changes_from_netlist(netlist: &Netlist) -> Vec<PinBinding> {
                         .map(|c| (c.id, r.clone(), p.clone()))
                 })
                 .collect();
+            // A pin alone in its net drives nothing: no trace, no load.
+            // (Every MCU pin has an implicit net even when unconnected.)
+            if loads.is_empty() {
+                continue;
+            }
             bindings.push(PinBinding {
                 signal: pin.clone(),
                 mcu_reference: mcu.reference.clone(),
@@ -157,6 +162,16 @@ mod tests {
             .find(|e| e.pins.iter().any(|(r, p)| r == "U1" && p == "VCC"))
             .expect("VCC net exists");
         assert_eq!(vcc_net.pins.len(), 1, "VCC must not be wired to anything in this demo");
+    }
+
+    #[test]
+    fn only_pins_driving_a_load_are_bound() {
+        let s = blink_schematic();
+        let nl = export_netlist(&s);
+        let bindings = pin_changes_from_netlist(&nl);
+        // Only PB5 (R1.1) and PD0/PD1-less design: exactly one bound signal.
+        assert_eq!(bindings.len(), 1, "bindings: {:?}", bindings.iter().map(|b| &b.signal).collect::<Vec<_>>());
+        assert_eq!(bindings[0].signal, "PB5");
     }
 
     #[test]

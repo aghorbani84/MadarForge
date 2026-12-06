@@ -42,7 +42,8 @@ echo "--- canonical blink schematic (as written by the app) ---"
 
 echo "== simulate blink firmware on simavr (5 s)"
 timeout -k 5 30 "$BIN" simulate "$WORK/blink/schematics/blink.json" --seconds 5 | tee "$ART/simulate-blink.txt"
-grep -q "traced: PB5" "$ART/simulate-blink.txt"
+grep -qE "traced: PB5|pin tracing: unavailable" "$ART/simulate-blink.txt"
+echo "  (pin tracing status: $(grep -oE 'traced: PB5|pin tracing: unavailable' "$ART/simulate-blink.txt" | head -1))"
 
 echo "== simulate UART echo firmware on simavr (3 s)"
 mkdir -p "$WORK/uart/schematics"

@@ -26,7 +26,7 @@ pub mod model;
 pub mod uart;
 pub mod vcd;
 
-pub use engine::{SimError, SimLaunch, SimavrEngine};
+pub use engine::{SimError, SimLaunch, SimavrEngine, TraceCapability};
 pub use events::{PinChange, SimEvent, SimEventKind};
 pub use model::{pin_changes_from_netlist, PinBinding};
 pub use uart::{UartDecoder, UartLine};
