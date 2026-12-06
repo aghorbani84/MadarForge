@@ -195,7 +195,12 @@ impl AvrdudeProgrammer {
             args.push("-b".into());
             args.push(baud.to_string());
         }
-        if request.verify {
+        if !request.verify {
+            // avrdude's -V *disables* the automatic verify pass. It must only
+            // appear when the caller explicitly asked to skip verification:
+            // adding it unconditionally would silently leave every uploaded
+            // image unread-back, which is exactly the failure this adapter
+            // exists to prevent.
             args.push("-V".into());
         }
         if request.verbose {
@@ -390,6 +395,23 @@ mod tests {
         assert!(args.contains(&"efuse:w:0xFF:m".to_string()));
         assert!(args.iter().any(|a| a.starts_with("flash:w:")));
         assert!(AvrdudeProgrammer::validate(&req, &dir.path().join("build")).is_ok());
+    }
+
+    #[test]
+    fn verification_is_on_unless_explicitly_disabled() {
+        let (dir, hex) = build_dir_with_hex();
+        let req = request(hex.clone());
+        let args = AvrdudeProgrammer::arguments(&req);
+        assert!(
+            !args.iter().any(|a| a == "-V"),
+            "default request must verify: avrdude -V disables verification: {args:?}"
+        );
+
+        let mut skip = request(hex);
+        skip.verify = false;
+        let args = AvrdudeProgrammer::arguments(&skip);
+        assert!(args.iter().any(|a| a == "-V"), "opting out must pass -V: {args:?}");
+        let _ = dir;
     }
 
     #[test]

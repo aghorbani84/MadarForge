@@ -94,12 +94,36 @@ def check_cli_commands() -> list[str]:
     return problems
 
 
+def check_pinned_actions() -> list[str]:
+    """Every `uses:` in a workflow must be pinned to a 40-char commit SHA."""
+    problems = []
+    for path in sorted(Path(".github/workflows").glob("*.yml")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if not stripped.startswith("- uses:") and not stripped.startswith("uses:"):
+                continue
+            target = stripped.split("uses:", 1)[1].strip()
+            if target.startswith("./"):
+                continue
+            if "@" not in target:
+                problems.append(f"{path}:{number}: action without a ref: {target}")
+                continue
+            _, _, ref = target.partition("@")
+            ref = ref.split()[0]
+            if len(ref) != 40 or any(c not in "0123456789abcdef" for c in ref):
+                problems.append(
+                    f"{path}:{number}: action not pinned to a commit SHA: {target}"
+                )
+    return problems
+
+
 CHECKS = {
     "hex-vectors": check_hex_vectors,
     "useless-format": check_useless_format,
     "markdown-links": check_markdown_links,
     "workflow-steps": check_workflow_steps,
     "cli-commands": check_cli_commands,
+    "pinned-actions": check_pinned_actions,
 }
 
 
