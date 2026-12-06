@@ -141,8 +141,15 @@ jobs:
       - name: Screenshot report
         if: always()
         run: |
-          tail -40 screenshot.log 2>/dev/null || echo "no log"
-          bash scripts/ci-report.sh SCREENSHOT screenshot.log
+          if [ -s workbench.png ]; then
+            echo "screenshot captured: $(stat -c%s workbench.png) bytes"
+          else
+            echo "no screenshot produced"
+          fi
+          # Emit the tail line by line so the reason survives annotation folding.
+          tail -12 screenshot.log 2>/dev/null | while IFS= read -r line; do
+            echo "::notice title=SHOT::${line}"
+          done || echo "::notice title=SHOT::no log file"
       - name: Upload the workbench screenshot
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
