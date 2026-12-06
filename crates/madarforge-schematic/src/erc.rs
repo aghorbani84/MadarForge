@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::component::{PinType, SimClass};
-use crate::model::{ComponentId, ConnectSource, Schematic};
+use crate::model::{ComponentId, ConnectSource, NetId, Nets, Schematic};
 
 /// Stable ERC codes (documented in docs/SCHEMATIC.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -74,6 +74,20 @@ pub struct ErcFinding {
     pub components: Vec<ComponentId>,
 }
 
+/// Does the net of `pin` contain any other component pin?
+///
+/// `resolve_nets` gives every pin a net (a wire stub is enough), so "is on a
+/// net" is not the same as "is part of a circuit". A pin only counts as wired
+/// when another pin shares its net.
+fn pins_are_anchored_elsewhere(nets: &Nets, net: NetId, component: ComponentId, pin: &str) -> bool {
+    nets.members(net).iter().any(|m| match m {
+        ConnectSource::Pin { component: c, pin: p } => {
+            !(*c == component && p.eq_ignore_ascii_case(pin))
+        }
+        _ => false,
+    })
+}
+
 /// Run all rules against a schematic.
 pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
     let nets = schematic.resolve_nets();
@@ -109,10 +123,11 @@ pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
         // A component that is not wired at all is "just placed": it has no
         // meaningful pin-level findings yet, and warning on every pin of a
         // dragged-in part would be noise. Net-level rules still apply.
-        let any_pin_connected = spec
-            .pins
-            .iter()
-            .any(|p| nets.net_of_pin(comp.id, p.name).is_some());
+        let any_pin_connected = spec.pins.iter().any(|p| {
+            nets.net_of_pin(comp.id, p.name)
+                .map(|net| pins_are_anchored_elsewhere(&nets, net, comp.id, p.name))
+                .unwrap_or(false)
+        });
         if !any_pin_connected {
             continue;
         }
@@ -286,9 +301,11 @@ mod tests {
     fn mcu_power_without_supply_is_an_error() {
         let mut s = Schematic::new();
         let mcu = s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
+        let res = s.add_component("resistor", "R1", Point::new(40, 20), Orientation::Deg0).unwrap();
         let vcc_pin = s.component(mcu).unwrap().pin_position("VCC").unwrap();
-        // Wire VCC pin to a random point, but no supply.
-        s.add_wire(vcc_pin, Point::new(vcc_pin.x, vcc_pin.y + 5)).unwrap();
+        let r1 = s.component(res).unwrap().pin_position("1").unwrap();
+        // VCC feeds a load, but nothing sources power onto that net.
+        s.route(vcc_pin, r1).unwrap();
         let findings = erc_check(&s);
         assert!(codes(&findings).contains(&ErcCode::PowerInputWithoutSource));
     }
