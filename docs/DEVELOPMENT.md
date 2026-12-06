@@ -16,7 +16,8 @@ crates/
 ├── madarforge-avr         device profiles, Intel HEX parsing
 ├── madarforge-schematic   component library, geometry, nets, netlist, ERC
 ├── madarforge-avr-sim     simavr launch, event stream, UART decoding, netlist binding
-└── madarforge-cli         the `madarforge` binary
+├── madarforge-cli         the `madarforge` binary
+└── madarforge-ui          the graphical workbench (egui shell; domain logic stays out)
 scripts/                   CI reporting, coverage gate, local pre-flight checks
 packaging/                 PKGBUILD (repo root + arch copy), udev rules, validator
 ```

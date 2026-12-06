@@ -16,10 +16,10 @@ Therefore all Rust code will be written here and **compiled, tested and coverage
 
 | ID | Decision | Chosen |
 |----|----------|--------|
-| D1 | UI stack | Rust + egui/eframe (single binary, custom-painted editor/schematic/scope) |
-| D2 | Editor widget | `egui_code_editor` extended (line numbers, find/replace, C auto-indent) |
-| D3 | AVR engine | **Clean-room Rust core** (not simavr FFI): safe, testable, packaging-friendly |
-| D4 | Circuit model | Analog-lite nodal solver (LEDs, ADC, scope all work) |
+| D1 | UI stack | **Dioxus Desktop (candidate, not yet measured)** — domain model is UI-independent so this stays reversible |
+| D2 | Editor widget | to be decided *after* D1 is measured; no editor dependency is committed yet |
+| D3 | AVR engine | **simavr as a subprocess** — implemented, capability-probed, no `unsafe` |
+| D4 | Circuit model | netlist + ERC implemented; analog solve **not** implemented |
 | D5 | Toolchain I/O | `std::process::Command` with arg vectors, stderr → structured diagnostics |
 | D6 | Testing | UI-free core crates, `llvm-cov` ≥70 % in CI, headless UI E2E via xvfb |
 
@@ -30,3 +30,7 @@ Therefore all Rust code will be written here and **compiled, tested and coverage
 - **Phase 2 — Simulator:** AVR core + Timer/UART/GPIO/ADC; LED, button, UART terminal, scope.
 - **Phase 3 — Schematic:** graphical netlist editor + parts library.
 - **Phase 4 — AUR + UX:** PKGBUILD release, docs FA/EN, polish.
+- **Phase 5 — UI measurement gate:** prototype the workbench in Dioxus, egui and
+  Slint; record latency, pan/zoom, large-schematic paint cost, memory and
+  keyboard behaviour; *then* fix the stack. No stack is declared settled before
+  this evidence exists.

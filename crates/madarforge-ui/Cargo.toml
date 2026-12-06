@@ -1,0 +1,22 @@
+[package]
+name = "madarforge-ui"
+description = "MadarForge workbench UI: editor, schematic canvas, build console and inspector"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+madarforge-core.workspace = true
+madarforge-toolchain.workspace = true
+madarforge-avr.workspace = true
+madarforge-schematic.workspace = true
+madarforge-avr-sim.workspace = true
+eframe.workspace = true
+egui.workspace = true
+rfd.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
