@@ -115,6 +115,27 @@ fn drain<R: Read + Send + 'static>(
     });
 }
 
+/// Spawn, retrying briefly on `ETXTBSY`.
+///
+/// `execve` refuses to start a file that any process holds open for writing. A
+/// sibling process forking at the wrong moment transiently inherits the
+/// writer's descriptors, so a freshly written helper script can fail to execute
+/// with `ExecutableFileBusy`. The window is microseconds wide; a short bounded
+/// retry is the correct fix.
+fn spawn_retrying(command: &mut Command) -> std::io::Result<std::process::Child> {
+    let mut attempt = 0;
+    loop {
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 40 => {
+                attempt += 1;
+                thread::sleep(Duration::from_millis(25));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
 /// Terminate a child together with everything it spawned.
 fn kill_process_tree(child: &mut std::process::Child) {
     // The child was started with `process_group(0)`, so its process group id
@@ -147,7 +168,7 @@ pub fn run_command(
     }
 
     let started = Instant::now();
-    let mut child = command.spawn().map_err(|source| RunError::Spawn {
+    let mut child = spawn_retrying(&mut command).map_err(|source| RunError::Spawn {
         program: program_display.clone(),
         source,
     })?;

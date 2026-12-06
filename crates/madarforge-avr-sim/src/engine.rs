@@ -208,7 +208,7 @@ impl SimavrEngine {
             command.env("PATH", path);
         }
         command.env("LC_ALL", "C");
-        let mut child = command.spawn().map_err(SimError::Spawn)?;
+        let mut child = spawn_retrying(&mut command).map_err(SimError::Spawn)?;
         let stdout = child.stdout.take().expect("piped stdout");
         let stderr = child.stderr.take().expect("piped stderr");
 
@@ -426,6 +426,29 @@ pub fn run_for(launch: &SimLaunch, run_for: Duration) -> Result<Vec<SimEvent>, S
         kind: SimEventKind::Exited { code, cancelled: true },
     });
     Ok(out)
+}
+
+/// Spawn, retrying briefly on `ETXTBSY`.
+///
+/// `execve` refuses to start a file that *any* process in the system holds
+/// open for writing. Between a test writing an executable script and this
+/// spawn, an unrelated sibling process may fork; the forked child transiently
+/// inherits the writer's file descriptors, and if it has not reached its own
+/// `exec` yet the kernel still counts the file as open for writing. That
+/// window is microseconds wide but real on loaded CI machines, so a short
+/// bounded retry is the correct fix rather than a longer sleep.
+fn spawn_retrying(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    let mut attempt = 0;
+    loop {
+        match command.spawn() {
+            Ok(child) => return Ok(child),
+            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 40 => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(err) => return Err(err),
+        }
+    }
 }
 
 #[cfg(test)]
