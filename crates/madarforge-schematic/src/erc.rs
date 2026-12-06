@@ -255,11 +255,16 @@ mod tests {
 
     #[test]
     fn unconnected_passive_pins_are_warnings() {
-        let (mut s, _mcu, led, _res) = base();
-        // Wire the LED anode; its cathode then becomes a real omission.
-        let a = s.component(led).unwrap().pin_position("A").unwrap();
-        s.add_wire(a, Point::new(a.x, a.y - 6)).unwrap();
+        let mut s = Schematic::new();
+        // Two resistors wired together: each has one pin on the net and one
+        // dangling, which is the situation the rule is meant to report.
+        let r1 = s.add_component("resistor", "R1", Point::new(0, 0), Orientation::Deg0).unwrap();
+        let r2 = s.add_component("resistor", "R2", Point::new(30, 30), Orientation::Deg0).unwrap();
+        let p1 = s.component(r1).unwrap().pin_position("2").unwrap();
+        let p2 = s.component(r2).unwrap().pin_position("1").unwrap();
+        s.route(p1, p2).unwrap();
         let findings = erc_check(&s);
+        assert!(!findings.iter().any(|f| f.severity == ErcSeverity::Error), "no fatal findings expected: {findings:?}");
         let unconnected: Vec<_> = findings.iter().filter(|f| f.code == ErcCode::UnconnectedPin).collect();
         assert!(!unconnected.is_empty());
         assert!(unconnected.iter().all(|f| f.severity == ErcSeverity::Warning));
