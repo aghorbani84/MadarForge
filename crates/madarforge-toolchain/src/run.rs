@@ -117,15 +117,9 @@ fn drain<R: Read + Send + 'static>(
 
 /// Terminate a child together with everything it spawned.
 fn kill_process_tree(child: &mut std::process::Child) {
-    #[cfg(unix)]
-    {
-        // SAFETY: `kill` is called with a negative pid, which targets the
-        // process group created for this child (`process_group(0)`), and does
-        // not touch memory. Failure is ignored: the child may already be gone.
-        unsafe {
-            libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
-        }
-    }
+    // The child was started with `process_group(0)`, so its process group id
+    // equals its pid; the helper in `sys` documents the safety contract.
+    let _ = crate::sys::kill_process_group_portable(child.id());
     let _ = child.kill();
     let _ = child.wait();
 }

@@ -8,7 +8,9 @@
 //! * tool output is parsed into [`madarforge_core::Diagnostic`]s;
 //! * nothing here requires root, and nothing installs packages.
 
-#![forbid(unsafe_code)]
+// All code is safe Rust except one documented syscall in a private module.
+#![deny(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 #![warn(missing_docs)]
 
 pub mod build;
@@ -16,6 +18,12 @@ pub mod detect;
 pub mod diagnose;
 pub mod program;
 pub mod run;
+// The single justified exception: sending `SIGKILL` to a child *process group*
+// has no safe-Rust equivalent, and killing only the direct child leaks the
+// descendants of compiler driver processes. The boundary is `sys` and nothing
+// else — see that module for the full safety argument.
+#[allow(unsafe_code)]
+mod sys;
 
 pub use build::{BuildConfig, AvrGccBuilder, MemoryReportSource};
 pub use detect::{Tool, ToolInfo, ToolchainReport, ToolchainStatus};
