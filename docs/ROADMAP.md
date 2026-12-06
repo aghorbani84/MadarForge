@@ -1,6 +1,6 @@
 # MadarForge — Roadmap & Phase Gate
 
-State: **Architecture proposal ready for approval** · License **GPL-3.0-or-later**
+State: **Phases 0–3 implemented; phase 5 measurement gate open** · License **GPL-3.0-or-later**
 
 ## Honest environment note (read first)
 
@@ -34,3 +34,21 @@ Therefore all Rust code will be written here and **compiled, tested and coverage
   Slint; record latency, pan/zoom, large-schematic paint cost, memory and
   keyboard behaviour; *then* fix the stack. No stack is declared settled before
   this evidence exists.
+
+### Phase status, as of this commit
+
+| Phase | State |
+|---|---|
+| 0 — MVP shell | done: project model, CLI, PKGBUILD, CI |
+| 1 — Code Wizard | done: 9 templates, register helpers |
+| 2 — Simulator | done: simavr subprocess, event stream, netlist binding |
+| 3 — Schematic | **prototype**: model, nets, ERC and a graphical editor in egui |
+| 4 — AUR + UX | partial: PKGBUILD validated on Arch; locale docs not written |
+| 5 — UI measurement gate | **not started** |
+
+Phase 3 is called a prototype deliberately. The model, netlist and ERC are
+finished and tested; the graphical editor draws, edits, hit-tests and checks a
+schematic, but it has no undo, no wire dragging, no part rotation by mouse and no
+multi-select. Phase 5 has not begun: no Dioxus or Slint prototype exists, so no
+comparative number exists, so the stack is **not** settled — the egui shell is
+what runs today, not the winner of a benchmark.

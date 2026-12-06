@@ -2,9 +2,13 @@
 //!
 //! Everything here is plain data plus pure transitions. The egui layer only
 //! *renders* this state and *queues* commands; it never owns logic. That split
-//! keeps the workbench testable without a display server, and keeps the UI stack
-//! replaceable — the roadmap's D1 decision stays reversible only because this
-//! module has no GUI dependency at all.
+//! keeps the workbench testable without a display server.
+//!
+//! One honest caveat: the pan offset is stored as `egui::Vec2`. That is a
+//! two-float value, not a renderer dependency, but it does mean this module is
+//! not *literally* GUI-free and a different shell would touch that field. The
+//! types that matter — the schematic, ERC, builds, simulation and tasks — come
+//! from GUI-free domain crates, which is what keeps the UI stack replaceable.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};

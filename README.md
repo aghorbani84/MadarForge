@@ -8,10 +8,13 @@ MadarForge is built for **Arch Linux** (CachyOS first), installs without root
 privileges beyond the package manager, and never touches hardware implicitly.
 
 > **Status: alpha.** The CLI workbench is functional and covered by an executed
-> acceptance test. The graphical workbench is **not implemented yet** — see
-> [Limitations](#limitations-and-what-is-not-implemented). Nothing in this
-> repository claims simulation, debugging, or programming support beyond what
-> the tables below record as *verified*.
+> acceptance test. A graphical workbench **exists and runs**, built on egui, and
+> is a *prototype*: it draws, edits, hit-tests and ERC-checks the schematic, but
+> the UI stack is **not settled**. `docs/ROADMAP.md` phase 5 requires the
+> prototype to be measured against Dioxus and Slint before that decision is made,
+> and those measurements do not exist yet. Nothing in this repository claims
+> simulation, debugging, programming, or UI-performance support beyond what the
+> tables below record as *verified*.
 
 ---
 
@@ -27,10 +30,12 @@ privileges beyond the package manager, and never touches hardware implicitly.
 | Firmware simulation via simavr | **works** | `madarforge simulate`, executed under simavr on CI |
 | GPIO → schematic pin observation | **conditional** | requires simavr with `--add-trace`; detected at runtime |
 | `avrdude` programming | **implemented, untested on hardware** | argument-vector and safety unit tests |
-| Graphical workbench (Dioxus) | **not implemented** | planned, see ROADMAP |
+| Graphical workbench (egui prototype) | **runs, unmeasured** | headless UI tests + a screenshot rendered from the running app (`docs/workbench.png`) |
 
 Coverage is measured, not asserted: CI enforces a **70 % line-coverage gate** and
-the current workspace figure is **88.79 %** (`scripts/coverage_gate.py`).
+the current workspace figure is **83.86 %** (`scripts/coverage_gate.py`). It fell
+from ~88 % when the UI crate was added — GUI code is the least-covered part of
+the workspace, and the number is reported rather than tuned away.
 
 ## Install (Arch / CachyOS)
 
@@ -96,9 +101,14 @@ under development.
 
 ## Limitations and what is not implemented
 
-- **The graphical workbench does not exist yet.** `docs/ROADMAP.md` records the
-  plan; the domain model is deliberately UI-independent so the UI can be added
-  without reshaping it.
+- **The graphical workbench is a prototype, and its stack is not settled.** It
+  exists (`cargo run -p madarforge-ui`), and the schematic model behind it is
+  UI-independent, so the UI really can be replaced without reshaping it. But
+  ROADMAP phase 5 requires Dioxus, egui and Slint to be measured on latency,
+  pan/zoom, large-schematic paint cost, memory and keyboard behaviour before the
+  stack is declared settled. Those measurements have not been made, so the
+  README does not claim a chosen UI stack. The frame-time figure shown in the
+  app is a live egui counter, not a cross-framework benchmark.
 - **Pin tracing needs a modern simavr.** Debian 12's simavr 1.6 has no
   `--add-trace`. MadarForge detects this and reports
   `pin tracing: unavailable` instead of failing or pretending. Arch's simavr
