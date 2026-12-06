@@ -59,16 +59,29 @@ awk '
     if (n >= 8) { print buf; printing = 0 }
   }
   END { if (printing) print buf }
-' "$LOG" | head -40 | while IFS= read -r block; do echo "::error title=${TITLE}-FAIL::$block"; done
+' "$LOG" | head -40 | while IFS= read -r block; do echo "::error title=${TITLE}-FAIL::$block"; done || true
 grep -A20 '^failures:$' "$LOG" | head -24 | while IFS= read -r line; do
   echo "::error title=${TITLE}-FAILED-TEST::$line"
-done
+done || true
 
 echo "== last 80 log lines =="
 tail -80 "$LOG"
 
+# Gate mode: fail when the compiler reported an error or the test harness
+# reported failures. (A plain `::error` annotation does not fail a step; the
+# exit code does.)
 if [[ "$MODE" == "--fail-on-error" ]]; then
-  if grep -qE '^error(\[[A-Za-z0-9]+\])?:' "$LOG"; then
+  if grep -qE '^(error(\[[A-Za-z0-9]+\])?:|error: )' "$LOG"; then
+    echo "gate: compiler errors present"
+    exit 1
+  fi
+  if grep -qE '^test result: FAILED' "$LOG"; then
+    echo "gate: failing tests"
+    exit 1
+  fi
+  if grep -qE '^error: test failed' "$LOG"; then
+    echo "gate: test target failed to run"
     exit 1
   fi
 fi
+exit 0
