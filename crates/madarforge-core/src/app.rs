@@ -143,9 +143,8 @@ impl ProjectService {
         let source = templates::render(&request.template, profile)
             .map_err(template_error)?
             .to_string();
-        if request.template == "blink-asm" {
-            file.build.sources = vec!["src/main.S".into()];
-        }
+        let extension = templates::source_extension(&request.template);
+        file.build.sources = vec![format!("src/main.{extension}")];
         file.validate()?;
         Project::create(
             &request.root,

@@ -64,6 +64,7 @@ fn main() -> ExitCode {
     }
 }
 
+#[derive(Debug)]
 enum CliError {
     Usage(String),
     Failure(String),

@@ -515,11 +515,20 @@ impl Project {
                 });
             }
         }
-        fs::create_dir_all(root.join("src"))
-            .map_err(|source| ProjectError::Io { path: root.clone(), source })?;
         fs::create_dir_all(root.join(BUILD_DIR))
             .map_err(|source| ProjectError::Io { path: root.clone(), source })?;
-        let main_path = root.join("src/main.c");
+        let primary = file
+            .build
+            .sources
+            .first()
+            .cloned()
+            .ok_or(ProjectValidationError::NoSources)?;
+        let relative = paths::from_project_string(&primary)?;
+        let main_path = paths::contained_join(&root, &relative)?;
+        if let Some(parent) = main_path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|source| ProjectError::Io { path: parent.to_path_buf(), source })?;
+        }
         fs::write(&main_path, source_text)
             .map_err(|source| ProjectError::Io { path: main_path, source })?;
         let project = Self { root, file };
