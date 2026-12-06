@@ -14,7 +14,8 @@ jobs:
           echo "lockfile has $(grep -c '^name = ' Cargo.lock) packages"
           awk '{ printf "%s\\n", $0 }' Cargo.lock > escaped.txt
           # GitHub truncates annotation messages, so chunk by line count.
-          split -l 60 escaped.txt chunk_
+          # Each annotation is capped near 4 KiB; 20 lines stays well under it.
+          split -l 20 escaped.txt chunk_
           i=0
           for f in chunk_*; do
             i=$((i+1))
