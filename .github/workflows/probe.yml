@@ -1,0 +1,12 @@
+name: probe
+on:
+  push:
+    branches: [ arena/7980e68a-madarforge ]
+  workflow_dispatch:
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustc -V && cargo -V && uname -a && avr-gcc --version | head -1 || true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-avr avr-libc simavr binutils-avr 2>&1 | tail -2
