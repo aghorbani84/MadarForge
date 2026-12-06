@@ -11,7 +11,7 @@
 //!    environment (`PATH`, `LC_ALL=C`) so locale and secrets cannot leak in.
 
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
@@ -65,15 +65,6 @@ pub enum RunError {
     /// The executable could not be started.
     #[error("cannot start '{program}': {source}")]
     Spawn {
-        /// Executable path or name.
-        program: String,
-        /// Underlying I/O error.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A reader/writer thread failed.
-    #[error("I/O error while communicating with '{program}': {0}")]
-    Io {
         /// Executable path or name.
         program: String,
         /// Underlying I/O error.
@@ -199,11 +190,6 @@ pub fn run_command(
     })
 }
 
-/// Helper creating a path to a program candidate.
-pub(crate) fn program_path(name: &str) -> PathBuf {
-    PathBuf::from(name)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,13 +237,8 @@ mod tests {
             max_output_bytes: 1024,
         };
         let start = Instant::now();
-        let out = run_command(
-            Path::new("sh"),
-            &["-c".into(), "sleep 5".into()],
-            None,
-            limits,
-        )
-        .unwrap();
+        let out = run_command(Path::new("sh"), &["-c".into(), "sleep 5".into()], None, limits)
+            .unwrap();
         assert!(out.timed_out);
         assert!(start.elapsed() < Duration::from_secs(4));
         assert!(!out.success());

@@ -472,7 +472,7 @@ impl ProjectFile {
                 found: v,
                 supported: CURRENT_SCHEMA_VERSION,
             }),
-            Some(v) if v == 0 => Err(ProjectError::SchemaInvalid(0)),
+            Some(0) => Err(ProjectError::SchemaInvalid(0)),
             Some(v) => migrate(v, text),
             None => Err(ProjectError::SchemaInvalid(0)),
         }

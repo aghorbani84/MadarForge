@@ -560,7 +560,7 @@ mod tests {
     }
 
     #[test]
-    fn assembly_template_extension_is_S() {
+    fn assembly_template_extension_is_uppercase_s() {
         assert_eq!(source_extension("blink-asm"), "S");
         assert_eq!(source_extension("blink"), "c");
     }

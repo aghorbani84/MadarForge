@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::diagnostics::Diagnostic;
-use crate::project::{self, Language, Project, ProjectError, ProjectFile};
+use crate::project::{self, Project, ProjectError, ProjectFile};
 use crate::templates::{self, TemplateError};
 
 /// Request to create a project from the wizard.
@@ -192,7 +192,7 @@ fn template_error(err: TemplateError) -> ProjectError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::project::BuildProfile;
+    use crate::project::{BuildProfile, Language};
 
     struct FakeBuilder {
         calls: std::cell::Cell<usize>,
@@ -253,7 +253,7 @@ mod tests {
     }
 
     #[test]
-    fn create_assembly_project_uses_S_extension() {
+    fn create_assembly_project_uses_asm_extension() {
         let dir = tempfile::tempdir().unwrap();
         let service = ProjectService;
         let p = service.create(&request(&dir.path().join("asm"), "blink-asm")).unwrap();

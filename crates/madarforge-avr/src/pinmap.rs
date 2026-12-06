@@ -36,7 +36,8 @@ impl PinRef {
 pub fn pin_for_portbit(input: &str) -> Option<PinRef> {
     let compact: String = input.chars().filter(|c| !c.is_whitespace()).collect();
     let mut chars = compact.chars();
-    if !matches!(chars.next(), Some(c) if c.eq_ignore_ascii_case(&'p')) {
+    let Some(first) = chars.next() else { return None };
+    if !first.eq_ignore_ascii_case(&'p') {
         return None;
     }
     let port = chars.next()?.to_ascii_uppercase();

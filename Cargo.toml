@@ -16,7 +16,6 @@ rust-version = "1.80"
 license = "GPL-3.0-or-later"
 authors = ["MadarForge contributors"]
 repository = "https://github.com/aghorbani84/MadarForge"
-homepage = "https://github.com/aghorbani84/MadarForge"
 
 [workspace.dependencies]
 madarforge-core = { path = "crates/madarforge-core" }

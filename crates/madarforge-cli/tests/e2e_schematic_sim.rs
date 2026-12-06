@@ -51,6 +51,9 @@ fn blink_firmware_produces_pb5_transitions_in_simavr() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
 
+    // The simulate step below derives the traced pins from the scenario, whose
+    // firmware path is `build/blink.elf` *relative to the project root*, i.e.
+    // the scenario must live in `<project>/schematics/`.
     // 1. project + firmware
     let (code, stdout, stderr) = run(
         &["new", "blink", "--device", "atmega328p", "--template", "blink"],

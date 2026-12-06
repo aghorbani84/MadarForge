@@ -72,7 +72,7 @@ pub enum ScenarioError {
 }
 
 /// A saved simulation scenario.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Scenario {
     /// Schema version.
     pub schema_version: u32,
@@ -229,7 +229,7 @@ mod tests {
         let scenario = Scenario::from_schematic("blink", "build/blink.elf", 16_000_000, &s);
         let json = scenario.to_json().unwrap();
         let back = Scenario::from_json(&json).unwrap();
-        assert_eq!(scenario, back);
+        assert_eq!(scenario.to_json().unwrap(), back.to_json().unwrap());
         let rebuilt = back.to_schematic().unwrap();
         assert_eq!(rebuilt.component_count(), s.component_count());
         assert_eq!(rebuilt.wires().count(), s.wires().count());
@@ -267,7 +267,7 @@ mod tests {
         let scenario = Scenario::from_schematic("blink", "build/blink.elf", 16_000_000, &blink());
         scenario.save(&path).unwrap();
         let loaded = Scenario::load(&path).unwrap();
-        assert_eq!(loaded, scenario);
+        assert_eq!(loaded.to_json().unwrap(), scenario.to_json().unwrap());
     }
 
     #[test]
