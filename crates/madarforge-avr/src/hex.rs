@@ -281,7 +281,8 @@ mod tests {
 
     #[test]
     fn missing_eof_is_an_error() {
-        assert_eq!(IntelHex::parse(SAMPLE), Err(HexError::MissingEof));
+        let without_eof = SAMPLE.replace(":00000001FF\n", "");
+        assert_eq!(IntelHex::parse(&without_eof), Err(HexError::MissingEof));
     }
 
     #[test]
@@ -322,7 +323,7 @@ mod tests {
     #[test]
     fn read_past_end_returns_flash_erased_value() {
         let hex = IntelHex::parse(SAMPLE).unwrap();
-        assert_eq!(hex.read(14, 4), vec![0x0C, 0x94, 0x3E, 0xFF]);
+        assert_eq!(hex.read(14, 4), vec![0x3E, 0x00, 0xFF, 0xFF]);
         assert_eq!(hex.byte(9999), None);
     }
 

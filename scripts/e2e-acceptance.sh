@@ -31,6 +31,9 @@ done
 echo "== assembly template compile"
 "$BIN" build "$WORK/asm" | tee "$ART/build-asm.log"
 
+echo "== build the blink project used for simulation"
+"$BIN" build "$WORK/blink" | tee "$ART/build-blink.log"
+
 echo "== schematic + ERC"
 mkdir -p "$WORK/blink/schematics"
 echo "--- canonical blink schematic (as written by the app) ---"
