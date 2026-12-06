@@ -97,7 +97,7 @@ jobs:
         if: always()
         run: |
           tail -200 e2e.log
-          grep -nE 'FAILED|error|panic|assert|findings|power_input|unconnected|missing_mcu' e2e.log | head -40 | while IFS= read -r line; do
+          grep -nE 'FAILED|does not exist|panic|assertion|error: ' e2e.log | head -40 | while IFS= read -r line; do
             echo "::error title=E2E::${line:0:400}"
           done
           grep -nE 'ERC: |findings' e2e.log | head -10 | while IFS= read -r line; do

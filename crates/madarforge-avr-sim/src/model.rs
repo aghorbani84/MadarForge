@@ -150,7 +150,13 @@ mod tests {
         // PB5 must not be shorted to the MCU supply pins.
         assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "VCC")));
         assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "GND")));
-        assert!(nl.net_for("U1", "VCC").is_none(), "VCC must be unconnected in this demo");
+        // VCC exists as a pin but must be electrically isolated (a net of one).
+        let vcc_net = nl
+            .nets
+            .iter()
+            .find(|e| e.pins.iter().any(|(r, p)| r == "U1" && p == "VCC"))
+            .expect("VCC net exists");
+        assert_eq!(vcc_net.pins.len(), 1, "VCC must not be wired to anything in this demo");
     }
 
     #[test]
