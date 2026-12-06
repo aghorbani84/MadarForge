@@ -32,9 +32,19 @@ pub enum SimEventKind {
         text: String,
     },
     /// A diagnostic line from the engine (banner, warning, error).
-    EngineLog { level: EngineLogLevel, text: String },
+    EngineLog {
+        /// Severity of the log line.
+        level: EngineLogLevel,
+        /// Log text.
+        text: String,
+    },
     /// The engine exited.
-    Exited { code: Option<i32>, cancelled: bool },
+    Exited {
+        /// Process exit code, if the process reported one.
+        code: Option<i32>,
+        /// True when the run was stopped by MadarForge (user stop or cap).
+        cancelled: bool,
+    },
 }
 
 /// Severity of engine log lines.

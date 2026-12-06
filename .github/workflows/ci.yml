@@ -90,8 +90,17 @@ jobs:
       - name: Build gate
         if: always()
         run: bash scripts/ci-report.sh BUILD-GATE build.log --fail-on-error
-      - name: Blink → ATmega328P → build → schematic → ERC → simavr
-        run: ./scripts/e2e-acceptance.sh
+      - name: Blink → ATmega328P → build → schematic → ERC → simavr (captured)
+        continue-on-error: true
+        run: ./scripts/e2e-acceptance.sh > e2e.log 2>&1
+      - name: Acceptance report
+        if: always()
+        run: |
+          tail -120 e2e.log
+          grep -nE 'FAILED|error|panic|assert' e2e.log | head -40 | while IFS= read -r line; do
+            echo "::error title=E2E::${line:0:1800}"
+          done
+          grep -q 'ALL ACCEPTANCE STEPS PASSED' e2e.log
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -108,4 +117,4 @@ jobs:
       - name: Validate PKGBUILD syntax in archlinux
         run: |
           docker run --rm -v "$PWD:/src" archlinux:base-devel bash -c \
-            "pacman -Syu --noconfirm --needed git base-devel >/dev/null && bash /src/packaging/arch/validate.sh"
+            "pacman -Syu --noconfirm --needed git base-devel >/dev/null && cd /src && bash packaging/arch/validate.sh"
