@@ -33,6 +33,7 @@ echo "== assembly template compile"
 
 echo "== schematic + ERC"
 mkdir -p "$WORK/blink/schematics"
+echo "--- canonical blink schematic (as written by the app) ---"
 "$BIN" schematic-demo "$WORK/blink/schematics/blink.json" | tee "$ART/erc.txt"
 "$BIN" erc "$WORK/blink/schematics/blink.json"
 
