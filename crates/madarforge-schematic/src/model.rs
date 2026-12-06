@@ -641,7 +641,9 @@ mod tests {
         s.route(a, one).unwrap();
         let nets = s.resolve_nets();
         assert!(nets.connected((led, "A"), (res, "1")));
-        assert_eq!(nets.count(), 1);
+        // The resistor's other pin and the LED's cathode are separate nets.
+        assert!(!nets.connected((led, "A"), (res, "2")));
+        assert!(!nets.connected((res, "1"), (res, "2")));
     }
 
     #[test]

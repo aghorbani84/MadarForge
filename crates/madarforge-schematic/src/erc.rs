@@ -289,11 +289,10 @@ mod tests {
     fn two_outputs_on_one_net_are_errors() {
         let mut s = Schematic::new();
         let u1 = s.add_component("uart-terminal", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
-        let u2 = s.add_component("uart-terminal", "U2", Point::new(10, 0), Orientation::Deg0).unwrap();
+        let u2 = s.add_component("uart-terminal", "U2", Point::new(30, 30), Orientation::Deg0).unwrap();
         let rx1 = s.component(u1).unwrap().pin_position("RX").unwrap();
         let rx2 = s.component(u2).unwrap().pin_position("RX").unwrap();
-        s.add_wire(rx1, Point::new(rx1.x, rx2.y)).unwrap();
-        s.add_wire(Point::new(rx1.x, rx2.y), rx2).unwrap();
+        s.route(rx1, rx2).unwrap();
         let findings = erc_check(&s);
         assert!(codes(&findings).contains(&ErcCode::InvalidPinCombination));
     }
