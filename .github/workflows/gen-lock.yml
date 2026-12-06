@@ -1,7 +1,7 @@
 name: gen-lock
 on:
   push:
-    paths: [ 'Cargo.toml' ]
+    branches: [ 'arena/22c0a30d-madarforge' ]
   workflow_dispatch:
 jobs:
   lock:
