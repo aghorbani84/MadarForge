@@ -1,24 +1,20 @@
 name: gen-lock
 on:
-  push:
-    branches: [ 'arena/22c0a30d-madarforge' ]
   workflow_dispatch:
 jobs:
   lock:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        chunk: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Generate the lockfile and emit it as annotations
+      - name: Generate the lockfile
+        run: cargo generate-lockfile
+      - name: Emit chunk ${{ matrix.chunk }}
         run: |
-          cargo generate-lockfile
-          echo "lockfile has $(grep -c '^name = ' Cargo.lock) packages"
           awk '{ printf "%s\\n", $0 }' Cargo.lock > escaped.txt
-          # GitHub truncates annotation messages, so chunk by line count.
-          # Each annotation is capped near 4 KiB; 20 lines stays well under it.
-          split -l 20 escaped.txt chunk_
-          i=0
-          for f in chunk_*; do
-            i=$((i+1))
-            echo "::error title=LOCK${i}::$(cat $f)"
-          done
-          echo "chunks: $i"
+          split -l 15 escaped.txt chunk_
+          f=$(ls chunk_* | sed -n "${{ matrix.chunk }}p")
+          if [ -z "$f" ]; then echo "no chunk ${{ matrix.chunk }}"; exit 0; fi
+          echo "::error title=LOCK${{ matrix.chunk }}::$(cat "$f")"
