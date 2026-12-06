@@ -506,29 +506,45 @@ impl WorkbenchApp {
     }
 
     fn code_view(&mut self, ui: &mut egui::Ui) {
-        let Some(doc) = self.state.docs.get_mut(self.state.active) else {
-            return;
+        // Read the header facts first, then take the mutable borrow for the
+        // editor. Holding `docs.get_mut(..)` across a closure that also needs
+        // `self.state` is what the borrow checker rejects.
+        let (title, lines) = match self.state.docs.get(self.state.active) {
+            Some(doc) => (
+                doc.path
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default(),
+                doc.text.lines().count(),
+            ),
+            None => return,
         };
-        let title = doc
-            .path
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_default();
+        let mut save = false;
         ui.horizontal(|ui| {
             ui.label(RichText::new(title).color(theme::TEXT_DIM).size(11.0));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui.button("Save").clicked() {
-                    self.state.queue(Task::SaveAll);
+                    save = true;
                 }
-                ui.label(RichText::new(format!("{} lines", doc.text.lines().count())).size(11.0).color(theme::TEXT_DIM));
+                ui.label(
+                    RichText::new(format!("{lines} lines"))
+                        .size(11.0)
+                        .color(theme::TEXT_DIM),
+                );
             });
         });
+        if save {
+            self.state.queue(Task::SaveAll);
+        }
+
+        let Some(doc) = self.state.docs.get_mut(self.state.active) else {
+            return;
+        };
         let response = ui.add(
             egui::TextEdit::multiline(&mut doc.text)
                 .code_editor()
                 .desired_width(f32::INFINITY)
-                .desired_rows(30)
-                .font(egui::TextStyle::Monospace),
+                .desired_rows(30),
         );
         if response.changed() {
             doc.dirty = true;
