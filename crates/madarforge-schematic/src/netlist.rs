@@ -111,7 +111,6 @@ mod tests {
     use crate::model::{Orientation, Point};
 
     fn blink_schematic() -> Schematic {
-        use crate::model::Schematic as _;
         let mut s = Schematic::new();
         let mcu = s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
         // Signal chain on one row, far enough apart that no body overlaps a lead.

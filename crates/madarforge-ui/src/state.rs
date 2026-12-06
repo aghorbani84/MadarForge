@@ -433,6 +433,11 @@ impl Workbench {
         candidate
     }
 
+    /// Place a new instance of `type_id` at `at`, returning its reference.
+    ///
+    /// The reference is the lowest free designator for the part's prefix
+    /// (`R1`, `R2`, …), so deleting `R1` and adding a resistor reuses `R1`
+    /// while never duplicating a live one.
     pub fn place(&mut self, type_id: &str, at: Point) -> Result<String, String> {
         let prefix = reference_prefix(type_id);
         let reference = (1..)
