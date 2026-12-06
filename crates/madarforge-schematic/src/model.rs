@@ -439,13 +439,10 @@ impl Schematic {
 
         // Assign net ids in deterministic order of first anchor.
         let mut root_to_net: BTreeMap<Point, NetId> = BTreeMap::new();
-        let mut next = 0u64;
         for anchor in &anchors {
             let root = find(&mut parent, *anchor);
-            if !root_to_net.contains_key(&root) {
-                next += 1;
-                root_to_net.insert(root, NetId(next));
-            }
+            let next = root_to_net.len() as u64 + 1;
+            root_to_net.entry(root).or_insert(NetId(next));
         }
         let mut nets: BTreeMap<NetId, Vec<ConnectSource>> = BTreeMap::new();
         for (point, source_list) in &sources {

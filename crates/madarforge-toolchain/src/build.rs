@@ -320,10 +320,8 @@ impl ProjectBuilder for AvrGccBuilder {
                     elf.display().to_string(),
                 ];
                 if let Ok(out) = run_command(&objdump, &lst_args, None, self.config.limits) {
-                    if out.success() && !out.stdout.is_empty() {
-                        if std::fs::write(&lst, &out.stdout).is_ok() {
-                            artifacts.lst = Some(lst.clone());
-                        }
+                    if out.success() && !out.stdout.is_empty() && std::fs::write(&lst, &out.stdout).is_ok() {
+                        artifacts.lst = Some(lst.clone());
                     }
                 }
             }

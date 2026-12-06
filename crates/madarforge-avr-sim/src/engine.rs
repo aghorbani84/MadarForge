@@ -233,7 +233,7 @@ impl SimavrEngine {
                     break;
                 }
                 let Ok(line) = line else { break };
-                match vcd.parse_line(&line) {
+                match TextVcdParser::parse_line(&line) {
                     Ok(Some(change)) => {
                         uart.set_time(change.time_ns / 1_000_000);
                         send(
