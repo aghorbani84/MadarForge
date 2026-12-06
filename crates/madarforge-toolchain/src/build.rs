@@ -550,8 +550,13 @@ Total              ...
     }
 
     fn script(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::io::Write as _;
         let path = dir.join(name);
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        {
+            let mut f = std::fs::File::create(&path).unwrap();
+            f.write_all(format!("#!/bin/sh\n{body}\n").as_bytes()).unwrap();
+            f.sync_all().unwrap();
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

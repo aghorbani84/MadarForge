@@ -460,8 +460,15 @@ mod tests {
     }
 
     fn fake_engine(dir: &Path, body: &str) -> PathBuf {
+        use std::io::Write as _;
         let path = dir.join("simavr");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        {
+            // Close the file before chmod/exec: an open writer fd can make a
+            // subsequent spawn fail with ETXTBSY on some kernels.
+            let mut f = std::fs::File::create(&path).unwrap();
+            f.write_all(format!("#!/bin/sh\n{body}\n").as_bytes()).unwrap();
+            f.sync_all().unwrap();
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
