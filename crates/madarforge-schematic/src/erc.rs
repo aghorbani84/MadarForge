@@ -162,7 +162,10 @@ pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
                 components: power_outputs.clone(),
             });
         }
-        if !power_inputs.is_empty() && power_outputs.is_empty() {
+        // An isolated power-input pin is an unconnected-pin finding (above),
+        // not a supply error: only nets that are actually wired are checked.
+        let has_wiring = members.iter().any(|m| matches!(m, ConnectSource::Wire(_)));
+        if !power_inputs.is_empty() && power_outputs.is_empty() && has_wiring {
             findings.push(ErcFinding {
                 code: ErcCode::PowerInputWithoutSource,
                 severity: ErcSeverity::Error,
@@ -273,6 +276,16 @@ mod tests {
         s.add_wire(vcc_pin, Point::new(vcc_pin.x, vcc_pin.y + 5)).unwrap();
         let findings = erc_check(&s);
         assert!(codes(&findings).contains(&ErcCode::PowerInputWithoutSource));
+    }
+
+    #[test]
+    fn isolated_power_pin_is_not_a_supply_error() {
+        // A brand-new MCU symbol has every power pin unconnected. That is a
+        // warning-level "unconnected pin", never a fatal supply conflict.
+        let mut s = Schematic::new();
+        s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
+        let findings = erc_check(&s);
+        assert!(!codes(&findings).contains(&ErcCode::PowerInputWithoutSource));
     }
 
     #[test]

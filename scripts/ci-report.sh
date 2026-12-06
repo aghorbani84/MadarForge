@@ -50,6 +50,20 @@ while IFS= read -r block; do
   emit "$block"
 done < /tmp/error-blocks.txt
 
+# Test failures: `---- name stdout ----` blocks and the failures list.
+awk '
+  /^---- .* stdout ----$/ { printing = 1; buf = $0; n = 0; next }
+  printing {
+    if (/^failures:$/ || /^---- .* stdout ----$/) { print buf; printing = 0; next }
+    buf = buf " ⏎ " $0; n++
+    if (n >= 8) { print buf; printing = 0 }
+  }
+  END { if (printing) print buf }
+' "$LOG" | head -40 | while IFS= read -r block; do echo "::error title=${TITLE}-FAIL::$block"; done
+grep -A20 '^failures:$' "$LOG" | head -24 | while IFS= read -r line; do
+  echo "::error title=${TITLE}-FAILED-TEST::$line"
+done
+
 echo "== last 80 log lines =="
 tail -80 "$LOG"
 
