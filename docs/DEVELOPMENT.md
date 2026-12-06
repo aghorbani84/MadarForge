@@ -16,7 +16,8 @@ crates/
 ├── madarforge-avr         device profiles, Intel HEX parsing
 ├── madarforge-schematic   component library, geometry, nets, netlist, ERC
 ├── madarforge-avr-sim     simavr launch, event stream, UART decoding, netlist binding
-└── madarforge-cli         the `madarforge` binary
+├── madarforge-cli         the `madarforge` binary
+└── madarforge-ui          the graphical workbench (egui shell; domain logic stays out)
 scripts/                   CI reporting, coverage gate, local pre-flight checks
 packaging/                 PKGBUILD (repo root + arch copy), udev rules, validator
 ```
@@ -88,6 +89,29 @@ self-evident:
 ```
 fix(erc): a pin is wired only when its net holds more than the pin itself
 ```
+
+## Rendering the workbench screenshot
+
+`docs/workbench.png` is a screenshot of the **real application**, not a mockup.
+It is produced from the actual egui app by an example that boots the workbench,
+asks the viewport for a screenshot and writes the PNG:
+
+```bash
+xvfb-run -a -s "-screen 0 1440x900x24" \
+  env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+  cargo run -p madarforge-ui --example screenshot -- docs/workbench.png
+```
+
+The runtime X11/GL libraries winit dlopens (`libxkbcommon-x11-0`, `libgl1-mesa-dri`,
+`libegl1`) must be installed; `-dev` packages are not enough. CI runs the same
+command in the `workbench UI` job, and `.github/workflows/shot.yml` re-renders
+`docs/workbench.png` whenever the UI changes.
+
+That pipeline is worth keeping for a blunt reason: compiling and passing tests
+does **not** prove the UI looks right. The first screenshot produced by this
+repository showed symbols drawn ten times too large with the supply rail clipped
+off-screen — every test was green at the time. Review the PNG, not just the
+green check.
 
 The workspace is a single Rust workspace; there is no submodule and no vendored
 dependency tree. Generated artifacts (`target/`, `build/`) are ignored, and `Cargo.lock` is

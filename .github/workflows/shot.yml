@@ -1,0 +1,32 @@
+name: shot
+on:
+  push:
+    branches: [ 'arena/5b30ca52-madarforge' ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libxkbcommon-dev libxkbcommon-x11-0 \
+            libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev \
+            libgl1-mesa-dev libgl1-mesa-dri libegl1 xvfb
+      - name: Render
+        run: |
+          xvfb-run -a -s "-screen 0 1440x900x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+            cargo run -p madarforge-ui --example screenshot -- docs/workbench.png
+      - name: Commit the screenshot
+        run: |
+          git config user.name "MadarForge screenshot bot"
+          git config user.email "maintainers@madarforge.dev"
+          git add -f docs/workbench.png
+          if git diff --cached --quiet; then echo "unchanged"; exit 0; fi
+          git commit -m "docs: workbench screenshot rendered from the running application"
+          git push

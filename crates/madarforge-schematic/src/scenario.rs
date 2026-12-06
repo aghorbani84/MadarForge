@@ -12,7 +12,14 @@ use crate::component::spec_for;
 use crate::model::{ComponentId, ComponentInstance, Junction, Orientation, Point, Schematic, Wire, WireId};
 
 /// Current scenario schema version.
-pub const SCENARIO_SCHEMA_VERSION: u32 = 1;
+/// Schema version of the persisted scenario format.
+///
+/// Bumped to 2 when symbol pin geometry became explicit (`Symbol` + per-pin
+/// connect points): a version-1 file stores wire coordinates that were derived
+/// from the old left-edge pin ladder, so loading it into the new geometry would
+/// silently show disconnected wires. Rejecting the file is honest; guessing is
+/// not.
+pub const SCENARIO_SCHEMA_VERSION: u32 = 2;
 
 /// Persisted component instance (stable ids).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -212,13 +219,12 @@ mod tests {
     fn blink() -> Schematic {
         let mut s = Schematic::new();
         let mcu = s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
-        let led = s.add_component("led", "D1", Point::new(40, 0), Orientation::Deg0).unwrap();
+        // Below the MCU's pin rows, so the route bends below the body instead of
+        // running along the pin column (which would short neighbouring pins).
+        let led = s.add_component("led", "D1", Point::new(50, 40), Orientation::Deg0).unwrap();
         let pb5 = s.component(mcu).unwrap().pin_position("PB5").unwrap();
         let anode = s.component(led).unwrap().pin_position("A").unwrap();
-        let corner = Point::new(pb5.x, anode.y);
-        s.add_wire(pb5, corner).unwrap();
-        s.add_wire(corner, anode).unwrap();
-        s.add_junction(corner);
+        s.route(pb5, anode).unwrap();
         s.component_mut(led).unwrap().properties.insert("color".into(), "red".into());
         s
     }
@@ -233,7 +239,7 @@ mod tests {
         let rebuilt = back.to_schematic().unwrap();
         assert_eq!(rebuilt.component_count(), s.component_count());
         assert_eq!(rebuilt.wires().count(), s.wires().count());
-        assert_eq!(rebuilt.junctions().len(), 1);
+        assert_eq!(rebuilt.junctions().len(), s.junctions().len());
         let netlist_a = crate::netlist::export_netlist(&s);
         let netlist_b = crate::netlist::export_netlist(&rebuilt);
         assert!(netlist_b.pins_connected(("U1", "PB5"), ("D1", "A")));
@@ -248,7 +254,7 @@ mod tests {
         let json = scenario.to_json().unwrap();
         assert!(matches!(
             Scenario::from_json(&json),
-            Err(ScenarioError::SchemaMismatch { found: 7, expected: 1 })
+            Err(ScenarioError::SchemaMismatch { found: 7, expected: 2 })
         ));
     }
 
@@ -272,7 +278,7 @@ mod tests {
 
     #[test]
     fn defaults_are_applied_for_new_fields() {
-        let json = r#"{"schema_version":1,"name":"x","firmware":"build/x.elf","clock_hz":16000000,"speed":1.0,
+        let json = r#"{"schema_version":2,"name":"x","firmware":"build/x.elf","clock_hz":16000000,"speed":1.0,
             "components":[{"id":1,"type_id":"led","reference":"D1","position":[0,0],"orientation":"deg0"}],
             "wires":[],"junctions":[]}"#;
         let scenario = Scenario::from_json(json).unwrap();

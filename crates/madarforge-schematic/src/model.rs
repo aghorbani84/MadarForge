@@ -112,15 +112,20 @@ impl ComponentInstance {
     /// Position of `pin` in schematic coordinates, if the pin exists.
     pub fn pin_position(&self, pin_name: &str) -> Option<Point> {
         let spec = self.spec()?;
-        let index = spec.pins.iter().position(|p| p.name.eq_ignore_ascii_case(pin_name))?;
-        Some(self.pin_position_at(index as u32))
+        let pin = spec.pin(pin_name)?;
+        Some(self.transform_pin(pin.at))
     }
 
-    /// Local pin layout: pins are placed on a vertical ladder around the body.
-    fn pin_position_at(&self, index: u32) -> Point {
-        let local = Point::new(-12, (index as i32) * 2 - 10);
-        let mirrored = if self.mirrored { Point::new(-local.x, local.y) } else { local };
-        let rotated = self.orientation.apply(mirrored);
+    /// Apply mirroring and orientation to a symbol-local pin offset.
+    ///
+    /// Mirroring is horizontal in symbol space and is applied first, then the
+    /// placement orientation rotates the result about the anchor.
+    fn transform_pin(&self, local: (i32, i32)) -> Point {
+        let (mut x, y) = local;
+        if self.mirrored {
+            x = -x;
+        }
+        let rotated = self.orientation.apply(Point::new(x, y));
         self.position.offset(rotated.x, rotated.y)
     }
 
@@ -131,10 +136,28 @@ impl ComponentInstance {
             Some(spec) => spec
                 .pins
                 .iter()
-                .enumerate()
-                .map(|(i, p)| (p.name, self.pin_position_at(i as u32)))
+                .map(|p| (p.name, self.transform_pin(p.at)))
                 .collect(),
         }
+    }
+
+    /// The symbol body box in schematic coordinates.
+    ///
+    /// Orientation swaps the half extents at 90°/270°, and mirroring is
+    /// symmetrical about the anchor, so the box is an axis-aligned rectangle
+    /// either way. Used for hit testing and for bounding the schematic.
+    pub fn body(&self) -> Option<(Point, Point)> {
+        let spec = self.spec()?;
+        let (half_w, half_h) = match self.orientation {
+            Orientation::Deg0 | Orientation::Deg180 => spec.symbol.half,
+            Orientation::Deg90 | Orientation::Deg270 => {
+                (spec.symbol.half.1, spec.symbol.half.0)
+            }
+        };
+        Some((
+            self.position.offset(-half_w, -half_h),
+            self.position.offset(half_w, half_h),
+        ))
     }
 
     /// True when this instance is a microcontroller.
@@ -384,6 +407,24 @@ impl Schematic {
         None
     }
 
+    /// Find the topmost component whose body contains `point`.
+    ///
+    /// Hit testing lives in the model so the canvas and any exporter agree on
+    /// where a part is; "12 units left of the anchor" is not a rule the view
+    /// should be inventing.
+    pub fn component_at(&self, point: Point) -> Option<ComponentId> {
+        self.components
+            .values()
+            .rev()
+            .find(|c| match c.body() {
+                Some((min, max)) => {
+                    point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y
+                }
+                None => false,
+            })
+            .map(|c| c.id)
+    }
+
     /// Resolve connectivity into nets.
     ///
     /// Rules:
@@ -497,7 +538,14 @@ impl Schematic {
             });
         };
         for c in self.components.values() {
-            visit(c.position);
+            // The body box, not just the anchor: an unconnected MCU whose pins
+            // all sit inside its outline would otherwise be sized by a point.
+            if let Some((min, max)) = c.body() {
+                visit(min);
+                visit(max);
+            } else {
+                visit(c.position);
+            }
             for (_, p) in c.pins() {
                 visit(p);
             }
@@ -703,14 +751,62 @@ mod tests {
         let mut s = Schematic::new();
         let id = s.add_component("resistor", "R1", Point::new(0, 0), Orientation::Deg0).unwrap();
         let p0 = s.component(id).unwrap().pin_position("1").unwrap();
+        // A resistor is horizontal: pin 1 is its left lead, pin 2 its right.
+        assert_eq!(p0, Point::new(-9, 0));
         let comp = s.component_mut(id).unwrap();
         comp.orientation = Orientation::Deg180;
-        let p180 = comp.pin_position("1").unwrap();
-        assert_eq!(p0, Point::new(-12, -10));
-        assert_eq!(p180, Point::new(12, 10));
+        assert_eq!(comp.pin_position("1").unwrap(), Point::new(9, 0));
+        comp.orientation = Orientation::Deg90;
+        // 90° CCW maps (x, y) to (-y, x): the left lead points up.
+        assert_eq!(comp.pin_position("1").unwrap(), Point::new(0, -9));
         comp.orientation = Orientation::Deg0;
         comp.mirrored = true;
-        assert_eq!(comp.pin_position("1").unwrap(), Point::new(12, -10));
+        assert_eq!(comp.pin_position("1").unwrap(), Point::new(9, 0));
+        // Mirroring keeps the two leads distinct: they swap sides, not positions.
+        assert_eq!(comp.pin_position("2").unwrap(), Point::new(-9, 0));
+    }
+
+    #[test]
+    fn pins_sit_outside_the_body_and_inside_the_bounds() {
+        let mut s = Schematic::new();
+        let id = s.add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0).unwrap();
+        let comp = s.component(id).unwrap();
+        let (min, max) = comp.body().unwrap();
+        assert_eq!(min, Point::new(-11, -34));
+        assert_eq!(max, Point::new(11, 34));
+        for (name, pin) in comp.pins() {
+            assert!(
+                pin.x < min.x || pin.x > max.x || pin.y < min.y || pin.y > max.y,
+                "{name} at {pin:?} must connect outside the body {min:?}..{max:?}"
+            );
+            // …but only a stub away, so no pin floats in space.
+            let dx = if pin.x < min.x { min.x - pin.x } else if pin.x > max.x { pin.x - max.x } else { 0 };
+            let dy = if pin.y < min.y { min.y - pin.y } else if pin.y > max.y { pin.y - max.y } else { 0 };
+            assert!(dx.abs() + dy.abs() == 3, "{name} must be exactly one stub out, got {dx}+{dy}");
+        }
+        // 26 pins, all distinct: a DIP package does not stack two pins on one point.
+        let mut seen = std::collections::BTreeSet::new();
+        for (name, pin) in comp.pins() {
+            assert!(seen.insert(pin), "pin {name} shares a connect point at {pin:?}");
+        }
+    }
+
+    #[test]
+    fn two_terminal_parts_have_leads_on_opposite_sides() {
+        for (type_id, first, second) in [
+            ("resistor", "1", "2"),
+            ("led", "A", "K"),
+            ("capacitor", "1", "2"),
+            ("button", "1", "2"),
+        ] {
+            let mut s = Schematic::new();
+            let id = s.add_component(type_id, "X1", Point::new(0, 0), Orientation::Deg0).unwrap();
+            let comp = s.component(id).unwrap();
+            let a = comp.pin_position(first).unwrap();
+            let b = comp.pin_position(second).unwrap();
+            assert_eq!(a.y, b.y, "{type_id}: two-terminal leads are horizontal");
+            assert!(a.x < 0 && b.x > 0, "{type_id}: leads must straddle the body, got {a:?} {b:?}");
+        }
     }
 
     #[test]
@@ -738,9 +834,23 @@ mod tests {
         s.add_component("led", "D1", Point::new(10, 10), Orientation::Deg0).unwrap();
         s.add_wire(Point::new(0, 0), Point::new(30, 0)).unwrap();
         let (min, max) = s.bounds().unwrap();
-        // The LED symbol places pins 12 units left of its anchor.
-        assert_eq!(min, Point::new(-2, 0));
-        assert_eq!(max, Point::new(30, 10));
+        // The LED is a 12x10 body with 3-unit leads: its left lead reaches x=1
+        // and its box spans y in 5..15, so the wire from (0,0) still wins.
+        assert_eq!(min, Point::new(0, 0));
+        assert_eq!(max, Point::new(30, 15));
+    }
+
+    #[test]
+    fn component_at_hits_the_body_not_the_anchor_neighbourhood() {
+        let mut s = Schematic::new();
+        let led = s
+            .add_component("led", "D1", Point::new(100, 100), Orientation::Deg0)
+            .unwrap();
+        assert_eq!(s.component_at(Point::new(100, 100)), Some(led));
+        assert_eq!(s.component_at(Point::new(105, 104)), Some(led));
+        // Nine units out is a lead, not the body.
+        assert_eq!(s.component_at(Point::new(90, 100)), None);
+        assert_eq!(s.component_at(Point::new(120, 100)), None);
     }
 
     #[test]

@@ -114,6 +114,54 @@ jobs:
           name: e2e-artifacts
           path: artifacts/
 
+  ui:
+    name: workbench UI (headless layout)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install GUI build and run dependencies
+        run: |
+          sudo apt-get update -qq
+          # The *runtime* libraries matter as much as the -dev packages: winit
+          # dlopen()s libxkbcommon-x11.so at startup, so a build without it
+          # compiles fine and then panics on launch.
+          sudo apt-get install -y -qq libxkbcommon-dev libxkbcommon-x11-0 \
+            libwayland-dev libx11-dev libxi-dev libxcursor-dev libxrandr-dev \
+            libgl1-mesa-dev libgl1-mesa-dri libegl1 libdbus-1-dev pkg-config \
+            xvfb
+      - name: Build the workbench
+        run: cargo build -p madarforge-ui --all-targets
+      - name: Headless layout tests (no display server)
+        run: cargo test -p madarforge-ui -- --nocapture
+      - name: Render a real screenshot (Xvfb + software GL)
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri
+          xvfb-run -a -s "-screen 0 1440x900x24" \
+            env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe \
+            cargo run -p madarforge-ui --example screenshot -- workbench.png \
+            > screenshot.log 2>&1
+      - name: Screenshot report
+        if: always()
+        run: |
+          if [ -s workbench.png ]; then
+            echo "screenshot captured: $(stat -c%s workbench.png) bytes"
+          else
+            echo "no screenshot produced"
+          fi
+          # Emit the tail line by line so the reason survives annotation folding.
+          tail -12 screenshot.log 2>/dev/null | while IFS= read -r line; do
+            echo "::notice title=SHOT::${line}"
+          done || echo "::notice title=SHOT::no log file"
+      - name: Upload the workbench screenshot
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: workbench-screenshot
+          path: workbench.png
+          if-no-files-found: warn
+
   arch-pkgbuild:
     name: PKGBUILD validation (Arch container)
     # Advisory: docker/network availability on hosted runners is not guaranteed.

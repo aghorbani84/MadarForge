@@ -84,41 +84,59 @@ fn is_port_pin(pin: &str) -> bool {
 pub fn blink_schematic() -> Schematic {
     use madarforge_schematic::model::{Orientation, Point};
     let mut s = Schematic::new();
+    // A conventional blink sheet: the MCU on the left with the supply above it,
+    // the signal chain running left-to-right on one row, and a ground bus along
+    // the bottom that both grounds drop onto. Positions are chosen so no wire
+    // crosses a symbol body and no two wires overlap.
     let mcu = s
         .add_component("mcu-atmega328p", "U1", Point::new(0, 0), Orientation::Deg0)
         .expect("mcu");
     let res = s
-        .add_component("resistor", "R1", Point::new(40, 0), Orientation::Deg0)
+        .add_component("resistor", "R1", Point::new(40, -10), Orientation::Deg0)
         .expect("resistor");
     let led = s
-        .add_component("led", "D1", Point::new(60, 0), Orientation::Deg0)
+        .add_component("led", "D1", Point::new(62, -10), Orientation::Deg0)
         .expect("led");
+    // One ground symbol, at the bottom of the sheet, fed by the whole bus.
     let gnd = s
-        .add_component("gnd", "GND1", Point::new(80, 0), Orientation::Deg0)
-        .expect("gnd");
+        .add_component("gnd", "GND1", Point::new(30, 46), Orientation::Deg0)
+        .expect("ground");
+    // A blink circuit that omitted the supply would be electrically incomplete:
+    // the MCU's VCC and GND pins would sit unconnected and ERC (correctly) warns.
+    let vcc = s
+        .add_component("vcc", "VCC1", Point::new(0, -46), Orientation::Deg0)
+        .expect("vcc");
 
     let pb5 = s.component(mcu).unwrap().pin_position("PB5").unwrap();
+    let mcu_vcc = s.component(mcu).unwrap().pin_position("VCC").unwrap();
+    let mcu_gnd = s.component(mcu).unwrap().pin_position("GND").unwrap();
     let r1 = s.component(res).unwrap().pin_position("1").unwrap();
     let r2 = s.component(res).unwrap().pin_position("2").unwrap();
     let anode = s.component(led).unwrap().pin_position("A").unwrap();
     let cathode = s.component(led).unwrap().pin_position("K").unwrap();
     let gnd_pin = s.component(gnd).unwrap().pin_position("IN").unwrap();
+    let vcc_out = s.component(vcc).unwrap().pin_position("OUT").unwrap();
 
-    // PB5 -> R1.1 (route left of the MCU body, then across at y = r1.y)
-    let lane_x = pb5.x + 8;
-    let _ = s.add_wire(pb5, Point::new(lane_x, pb5.y));
-    let _ = s.add_wire(Point::new(lane_x, pb5.y), Point::new(lane_x, r1.y));
-    let _ = s.add_wire(Point::new(lane_x, r1.y), r1);
+    // Supply rail: straight down to a lane outside the MCU body, then in.
+    let vcc_lane = mcu_vcc.x;
+    let _ = s.add_wire(vcc_out, Point::new(vcc_lane, vcc_out.y));
+    let _ = s.add_wire(Point::new(vcc_lane, vcc_out.y), mcu_vcc);
 
-    // R1.2 -> LED anode (step up into a free row, then across and down)
-    let step_x = r2.x + 6;
-    let _ = s.add_wire(r2, Point::new(step_x, r2.y));
-    let _ = s.add_wire(Point::new(step_x, r2.y), Point::new(step_x, anode.y));
-    let _ = s.add_wire(Point::new(step_x, anode.y), anode);
+    // Signal row: PB5 -> R1.1, R1.2 -> D1.A, D1.K -> down to the ground bus.
+    let _ = s.add_wire(pb5, r1);
+    let _ = s.add_wire(r2, anode);
+    let bus_y = gnd_pin.y;
+    let led_lane = cathode.x + 5;
+    let _ = s.add_wire(cathode, Point::new(led_lane, cathode.y));
+    let _ = s.add_wire(Point::new(led_lane, cathode.y), Point::new(led_lane, bus_y));
 
-    // LED cathode -> GND
-    let _ = s.add_wire(cathode, Point::new(gnd_pin.x, cathode.y));
-    let _ = s.add_wire(Point::new(gnd_pin.x, cathode.y), gnd_pin);
+    // Ground bus: MCU ground drops down the left margin and runs along the
+    // bottom; the LED's ground comes in from the right. Both meet at GND1.
+    let gnd_lane = mcu_gnd.x - 6;
+    let _ = s.add_wire(mcu_gnd, Point::new(gnd_lane, mcu_gnd.y));
+    let _ = s.add_wire(Point::new(gnd_lane, mcu_gnd.y), Point::new(gnd_lane, bus_y));
+    let _ = s.add_wire(Point::new(gnd_lane, bus_y), gnd_pin);
+    let _ = s.add_wire(Point::new(led_lane, bus_y), gnd_pin);
     s
 }
 
@@ -148,6 +166,12 @@ mod tests {
             .map(|f| format!("{}: {}", f.code.as_str(), f.message))
             .collect();
         assert!(errors.is_empty(), "canonical blink schematic must be electrically clean: {errors:?}");
+        // With the supply wired the demo is complete: no findings of any kind.
+        let all: Vec<_> = findings.iter().map(|f| f.code.as_str()).collect();
+        assert!(
+            findings.is_empty(),
+            "a complete blink circuit (MCU + supply + load) must be ERC-clean: {all:?}"
+        );
         let nl = export_netlist(&s);
         assert!(nl.pins_connected(("U1", "PB5"), ("R1", "1")));
         assert!(nl.pins_connected(("R1", "2"), ("D1", "A")));
@@ -155,13 +179,12 @@ mod tests {
         // PB5 must not be shorted to the MCU supply pins.
         assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "VCC")));
         assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "GND")));
-        // VCC exists as a pin but must be electrically isolated (a net of one).
-        let vcc_net = nl
-            .nets
-            .iter()
-            .find(|e| e.pins.iter().any(|(r, p)| r == "U1" && p == "VCC"))
-            .expect("VCC net exists");
-        assert_eq!(vcc_net.pins.len(), 1, "VCC must not be wired to anything in this demo");
+        // The supply is wired: U1.VCC is fed by the VCC symbol, and U1.GND
+        // shares the ground net with the LED cathode. A blink circuit without
+        // power would be an incomplete schematic, not a clean one.
+        assert!(nl.pins_connected(("U1", "VCC"), ("VCC1", "OUT")));
+        assert!(nl.pins_connected(("U1", "GND"), ("GND1", "IN")));
+        assert!(nl.pins_connected(("D1", "K"), ("U1", "GND")));
     }
 
     #[test]
