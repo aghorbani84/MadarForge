@@ -428,6 +428,23 @@ pub fn run_for(launch: &SimLaunch, run_for: Duration) -> Result<Vec<SimEvent>, S
     Ok(out)
 }
 
+/// Is this error "text file busy" (`ETXTBSY`)?
+///
+/// Compared numerically because `ErrorKind::ExecutableFileBusy` requires Rust
+/// 1.83 and this workspace supports 1.80. Non-Linux targets never match and the
+/// original error is propagated unchanged.
+fn is_text_file_busy(err: &std::io::Error) -> bool {
+    #[cfg(all(unix, target_os = "linux"))]
+    {
+        err.raw_os_error() == Some(26)
+    }
+    #[cfg(not(all(unix, target_os = "linux")))]
+    {
+        let _ = err;
+        false
+    }
+}
+
 /// Spawn, retrying briefly on `ETXTBSY`.
 ///
 /// `execve` refuses to start a file that *any* process in the system holds
@@ -442,7 +459,7 @@ fn spawn_retrying(command: &mut std::process::Command) -> std::io::Result<std::p
     loop {
         match command.spawn() {
             Ok(child) => return Ok(child),
-            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 40 => {
+            Err(err) if is_text_file_busy(&err) && attempt < 40 => {
                 attempt += 1;
                 std::thread::sleep(std::time::Duration::from_millis(25));
             }

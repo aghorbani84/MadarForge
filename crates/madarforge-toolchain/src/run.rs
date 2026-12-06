@@ -115,6 +115,28 @@ fn drain<R: Read + Send + 'static>(
     });
 }
 
+/// Linux `ETXTBSY`: "text file busy" — `execve` of a file open for writing.
+///
+/// The value is compared numerically because `ErrorKind::ExecutableFileBusy`
+/// only exists since Rust 1.83 and this workspace supports 1.80. On platforms
+/// where the number means something else the comparison simply never matches,
+/// and the original error is returned unchanged.
+#[cfg(all(unix, target_os = "linux"))]
+const ETXTBSY: i32 = 26;
+
+/// Is this error "text file busy"?
+fn is_text_file_busy(err: &std::io::Error) -> bool {
+    #[cfg(all(unix, target_os = "linux"))]
+    {
+        err.raw_os_error() == Some(ETXTBSY)
+    }
+    #[cfg(not(all(unix, target_os = "linux")))]
+    {
+        let _ = err;
+        false
+    }
+}
+
 /// Spawn, retrying briefly on `ETXTBSY`.
 ///
 /// `execve` refuses to start a file that any process holds open for writing. A
@@ -127,7 +149,7 @@ fn spawn_retrying(command: &mut Command) -> std::io::Result<std::process::Child>
     loop {
         match command.spawn() {
             Ok(child) => return Ok(child),
-            Err(err) if err.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 40 => {
+            Err(err) if is_text_file_busy(&err) && attempt < 40 => {
                 attempt += 1;
                 thread::sleep(Duration::from_millis(25));
             }
