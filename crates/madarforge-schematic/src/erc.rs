@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::component::{PinType, SimClass};
-use crate::model::{ComponentId, ConnectSource, NetId, Nets, Schematic};
+use crate::model::{ComponentId, ConnectSource, Nets, Schematic};
 
 /// Stable ERC codes (documented in docs/SCHEMATIC.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -74,17 +74,20 @@ pub struct ErcFinding {
     pub components: Vec<ComponentId>,
 }
 
-/// Does the net of `pin` contain any other component pin?
+/// Is `pin` part of a real connection?
 ///
-/// `resolve_nets` gives every pin a net (a wire stub is enough), so "is on a
-/// net" is not the same as "is part of a circuit". A pin only counts as wired
-/// when another pin shares its net.
-fn pins_are_anchored_elsewhere(nets: &Nets, net: NetId, component: ComponentId, pin: &str) -> bool {
+/// `resolve_nets` assigns every pin a net, because a point is an anchor even
+/// when nothing else touches it. A pin therefore counts as wired only when its
+/// net contains something besides itself — another pin or a wire segment.
+fn pin_is_wired(nets: &Nets, component: ComponentId, pin: &str) -> bool {
+    let Some(net) = nets.net_of_pin(component, pin) else {
+        return false;
+    };
     nets.members(net).iter().any(|m| match m {
         ConnectSource::Pin { component: c, pin: p } => {
             !(*c == component && p.eq_ignore_ascii_case(pin))
         }
-        _ => false,
+        ConnectSource::Wire(_) | ConnectSource::Junction => true,
     })
 }
 
@@ -123,11 +126,10 @@ pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
         // A component that is not wired at all is "just placed": it has no
         // meaningful pin-level findings yet, and warning on every pin of a
         // dragged-in part would be noise. Net-level rules still apply.
-        let any_pin_connected = spec.pins.iter().any(|p| {
-            nets.net_of_pin(comp.id, p.name)
-                .map(|net| pins_are_anchored_elsewhere(&nets, net, comp.id, p.name))
-                .unwrap_or(false)
-        });
+        let any_pin_connected = spec
+            .pins
+            .iter()
+            .any(|p| pin_is_wired(&nets, comp.id, p.name));
         if !any_pin_connected {
             continue;
         }
@@ -135,7 +137,7 @@ pub fn erc_check(schematic: &Schematic) -> Vec<ErcFinding> {
             if pin.pin_type == PinType::NoConnect {
                 continue;
             }
-            let connected = nets.net_of_pin(comp.id, pin.name).is_some();
+            let connected = pin_is_wired(&nets, comp.id, pin.name);
             probe_nets.entry(comp.id).or_default().push(pin.name.to_string());
             if !connected && !comp.is_mcu() {
                 findings.push(ErcFinding {
