@@ -139,6 +139,14 @@ impl WorkbenchApp {
                     if ui.button("Settings").clicked() {
                         self.state.show_inspector = !self.state.show_inspector;
                     }
+                    if ui
+                        .button("Rescan")
+                        .on_hover_text("Re-detect the toolchain and fit the canvas")
+                        .clicked()
+                    {
+                        self.state.fit_request = true;
+                        self.state.status = "Canvas fitted".to_string();
+                    }
 
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         let (text, colour) = match &self.state.last_build {
@@ -221,7 +229,7 @@ impl WorkbenchApp {
                         // dependency, and it works over SSH and in headless
                         // verification. A portal-based picker can return later
                         // without touching the rest of the shell.
-                        ui.label(RichText::new("Project directory").size(11.0).color(theme::TEXT_DIM));
+                        ui.label(RichText::new("Open a project by path").size(11.0).color(theme::TEXT_DIM));
                         let response = ui.add(
                             egui::TextEdit::singleline(&mut self.state.open_path)
                                 .hint_text("/path/to/project")
@@ -234,6 +242,47 @@ impl WorkbenchApp {
                         {
                             let path = std::path::PathBuf::from(self.state.open_path.trim());
                             self.state.queue(Task::OpenProject(path));
+                        }
+                        ui.add_space(8.0);
+                        ui.separator();
+                        // Without a project, the canvas still shows the canonical
+                        // blink demo, so the workbench is never an empty void.
+                        ui.label(
+                            RichText::new("Showing the built-in blink example")
+                                .size(10.5)
+                                .color(theme::TEXT_DIM),
+                        );
+                        let specs: Vec<(&'static str, &'static str, &'static str)> =
+                            madarforge_schematic::COMPONENT_SPECS
+                                .iter()
+                                .map(|s| (s.id, s.display_name, s.accent))
+                                .collect();
+                        ui.add_space(2.0);
+                        ui.label(RichText::new("PARTS").color(theme::TEXT_DIM).size(10.5).strong());
+                        for (id, name, accent) in specs {
+                            let colour = theme::accent(accent);
+                            if ui
+                                .add(
+                                    egui::Label::new(
+                                        RichText::new(format!("▣  {name}")).color(colour).size(11.5),
+                                    )
+                                    .sense(egui::Sense::click()),
+                                )
+                                .clicked()
+                            {
+                                let at = madarforge_schematic::Point::new(
+                                    40 + (self.state.schematic.component_count() as i32) * 6,
+                                    80,
+                                );
+                                match self.state.place(id, at) {
+                                    Ok(reference) => {
+                                        self.state.status =
+                                            format!("Placed {reference} ({id})");
+                                        self.state.fit_request = true;
+                                    }
+                                    Err(err) => self.state.status = format!("place failed: {err}"),
+                                }
+                            }
                         }
                     }
                     Some(project) => {

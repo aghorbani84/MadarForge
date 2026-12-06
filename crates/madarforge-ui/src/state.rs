@@ -182,6 +182,8 @@ pub struct Workbench {
     pub palette_query: String,
     /// Text buffer for the "open project" path field.
     pub open_path: String,
+    /// Set when the canvas should zoom/pan to fit the whole schematic.
+    pub fit_request: bool,
 }
 
 impl Default for Workbench {
@@ -206,6 +208,7 @@ impl Default for Workbench {
             show_palette: false,
             palette_query: String::new(),
             open_path: String::new(),
+            fit_request: true,
         }
     }
 }
@@ -246,6 +249,7 @@ impl Workbench {
         self.docs = loaded;
 
         self.schematic = load_or_default_schematic(&project.root);
+        self.fit_request = true;
         self.project = Some(project);
         self.active = 0;
         self.status = "Project opened".to_string();

@@ -16,7 +16,12 @@ use crate::state::Workbench;
 use crate::theme;
 
 /// Pixels per grid unit at zoom 1.0.
-pub const GRID_PX: f32 = 10.0;
+///
+/// A grid unit is roughly one millimetre on a printed sheet, and symbol pins sit
+/// up to ~40 units apart, so 4 px/unit keeps a whole circuit legible on screen.
+/// The value is a view constant only: the model stores grid units and never
+/// depends on it.
+pub const GRID_PX: f32 = 4.0;
 /// Grid spacing in grid units.
 pub const GRID_STEP: i32 = 10;
 
@@ -36,6 +41,32 @@ impl View {
             self.origin.x + point.x as f32 * self.scale,
             self.origin.y + point.y as f32 * self.scale,
         )
+    }
+
+    /// Pan and zoom so that `bounds` fits inside `rect` with a small margin.
+    ///
+    /// Called when a schematic is first shown: a circuit whose parts sit off the
+    /// top of the canvas looks broken even though the model is fine.
+    pub fn fit(rect: Rect, bounds: (Point, Point)) -> (f32, Vec2) {
+        let (min, max) = bounds;
+        let width_units = (max.x - min.x).max(1) as f32;
+        let height_units = (max.y - min.y).max(1) as f32;
+        let margin = 48.0;
+        let usable_w = (rect.width() - margin * 2.0).max(64.0);
+        let usable_h = (rect.height() - margin * 2.0).max(64.0);
+        let scale = (usable_w / width_units).min(usable_h / height_units);
+        let zoom = (scale / GRID_PX).clamp(0.25, 4.0);
+        let px = GRID_PX * zoom;
+        // Centre the bounding box in the viewport.
+        let centre_grid = Pos2::new(
+            (min.x + max.x) as f32 * 0.5,
+            (min.y + max.y) as f32 * 0.5,
+        );
+        let pan = Vec2::new(
+            rect.center().x - rect.min.x - 24.0 - centre_grid.x * px,
+            rect.center().y - rect.min.y - 24.0 - centre_grid.y * px,
+        );
+        (zoom, pan)
     }
 
     /// Project a screen position back to the nearest grid point.
@@ -65,6 +96,14 @@ pub fn show(ui: &mut Ui, workbench: &mut Workbench, state: &mut CanvasState) -> 
     painter.rect_filled(rect, 0.0, theme::BG_DEEP);
 
     // ---- transform -------------------------------------------------------
+    if workbench.fit_request {
+        if let Some(bounds) = workbench.schematic.bounds() {
+            let (zoom, pan) = View::fit(rect, bounds);
+            workbench.zoom = zoom;
+            workbench.pan = pan;
+        }
+        workbench.fit_request = false;
+    }
     let scale = GRID_PX * workbench.zoom;
     let view = View {
         origin: rect.min + Vec2::new(24.0, 24.0) + workbench.pan,
@@ -206,8 +245,9 @@ fn draw_component(
         .spec()
         .map(|spec| theme::accent(spec.accent))
         .unwrap_or(theme::TEXT);
-    let half_w = 12.0 * view.scale;
-    let half_h = 16.0 * view.scale;
+    // Symbol bodies are drawn in grid units and scaled with the view.
+    let half_w = 11.0 * view.scale;
+    let half_h = 13.0 * view.scale;
     let body = Rect::from_center_size(origin, Vec2::new(half_w * 2.0, half_h * 2.0));
 
     let stroke = if selected {
