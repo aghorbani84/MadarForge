@@ -69,10 +69,13 @@ fn is_port_pin(pin: &str) -> bool {
     ) && pin.len() == 3
 }
 
-/// Build a schematic for a blink scenario: MCU, resistor, LED and wires.
+/// Build the canonical Blink schematic: MCU, series resistor, LED and ground.
 ///
-/// This is the canonical example used in tests, documentation and the demo, so
-/// it lives here once instead of being duplicated.
+/// Routing is chosen so that no wire body crosses an unrelated pin: in the
+/// schematic graph, a wire that passes over a pin *connects* to it (see
+/// [`madarforge_schematic::model::Schematic::resolve_nets`]), and an accidental
+/// short between PB5 and VCC would be a genuine electrical error — the ERC test
+/// below proves this layout is clean.
 pub fn blink_schematic() -> Schematic {
     use madarforge_schematic::model::{Orientation, Point};
     let mut s = Schematic::new();
@@ -88,18 +91,29 @@ pub fn blink_schematic() -> Schematic {
     let gnd = s
         .add_component("gnd", "GND1", Point::new(80, 0), Orientation::Deg0)
         .expect("gnd");
+
     let pb5 = s.component(mcu).unwrap().pin_position("PB5").unwrap();
     let r1 = s.component(res).unwrap().pin_position("1").unwrap();
     let r2 = s.component(res).unwrap().pin_position("2").unwrap();
     let anode = s.component(led).unwrap().pin_position("A").unwrap();
     let cathode = s.component(led).unwrap().pin_position("K").unwrap();
     let gnd_pin = s.component(gnd).unwrap().pin_position("IN").unwrap();
-    let _ = s.add_wire(pb5, Point::new(pb5.x, r1.y));
-    let _ = s.add_wire(Point::new(pb5.x, r1.y), r1);
-    let _ = s.add_wire(r2, Point::new(r2.x, anode.y));
-    let _ = s.add_wire(Point::new(r2.x, anode.y), anode);
-    let _ = s.add_wire(cathode, Point::new(cathode.x, gnd_pin.y));
-    let _ = s.add_wire(Point::new(cathode.x, gnd_pin.y), gnd_pin);
+
+    // PB5 -> R1.1 (route left of the MCU body, then across at y = r1.y)
+    let lane_x = pb5.x + 8;
+    let _ = s.add_wire(pb5, Point::new(lane_x, pb5.y));
+    let _ = s.add_wire(Point::new(lane_x, pb5.y), Point::new(lane_x, r1.y));
+    let _ = s.add_wire(Point::new(lane_x, r1.y), r1);
+
+    // R1.2 -> LED anode (step up into a free row, then across and down)
+    let step_x = r2.x + 6;
+    let _ = s.add_wire(r2, Point::new(step_x, r2.y));
+    let _ = s.add_wire(Point::new(step_x, r2.y), Point::new(step_x, anode.y));
+    let _ = s.add_wire(Point::new(step_x, anode.y), anode);
+
+    // LED cathode -> GND
+    let _ = s.add_wire(cathode, Point::new(gnd_pin.x, cathode.y));
+    let _ = s.add_wire(Point::new(gnd_pin.x, cathode.y), gnd_pin);
     s
 }
 
@@ -117,6 +131,26 @@ mod tests {
         let pb5 = bindings.iter().find(|b| b.signal == "PB5").expect("PB5 binding");
         assert_eq!(pb5.mcu_reference, "U1");
         assert!(pb5.loads.iter().any(|(_, r, p)| r == "R1" && p == "1"));
+    }
+
+    #[test]
+    fn canonical_blink_schematic_has_no_erc_errors() {
+        let s = blink_schematic();
+        let findings = madarforge_schematic::erc_check(&s);
+        let errors: Vec<_> = findings
+            .iter()
+            .filter(|f| f.severity == madarforge_schematic::ErcSeverity::Error)
+            .map(|f| format!("{}: {}", f.code.as_str(), f.message))
+            .collect();
+        assert!(errors.is_empty(), "canonical blink schematic must be electrically clean: {errors:?}");
+        let nl = export_netlist(&s);
+        assert!(nl.pins_connected(("U1", "PB5"), ("R1", "1")));
+        assert!(nl.pins_connected(("R1", "2"), ("D1", "A")));
+        assert!(nl.pins_connected(("D1", "K"), ("GND1", "IN")));
+        // PB5 must not be shorted to the MCU supply pins.
+        assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "VCC")));
+        assert!(!nl.pins_connected(("U1", "PB5"), ("U1", "GND")));
+        assert!(nl.net_for("U1", "VCC").is_none(), "VCC must be unconnected in this demo");
     }
 
     #[test]
